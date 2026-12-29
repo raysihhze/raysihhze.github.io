@@ -44,8 +44,9 @@ export function resolveRestoredTabIndex(labels: readonly string[], saved?: Saved
 }
 
 const SCROLL_TOP_PADDING = 12;
-const MIN_CURSOR_BAND = 0.2;
-const MAX_CURSOR_BAND = 0.76;
+const MIN_CURSOR_BAND = 0.34;
+const MAX_CURSOR_BAND = 0.54;
+const BOTTOM_CURSOR_BAND = 0.46;
 
 /** Map a document line number to a 1-based line inside the Markdown body (excluding frontmatter). */
 export function computeBodyLineContext(source: string, docLineNumber: number, totalDocLines: number): BodyLineContext {
@@ -146,7 +147,10 @@ export function computePreviewScrollTop(
   }
 
   if (target.bodyLine <= 1 && target.scrollRatio <= 0.02) return 0;
-  if (target.atBottom) return metrics.maxScroll;
+  if (target.atBottom) {
+    const targetY = Math.max(interpolateY(target.bodyLine), metrics.contentBottom);
+    return clamp(targetY - BOTTOM_CURSOR_BAND * metrics.viewportHeight, 0, metrics.maxScroll);
+  }
   const anchorY = interpolateY(target.bodyLine);
   const band = clamp(target.viewportRatio, MIN_CURSOR_BAND, MAX_CURSOR_BAND) * metrics.viewportHeight;
   return clamp(anchorY - band, 0, metrics.maxScroll);

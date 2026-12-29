@@ -1114,6 +1114,12 @@
 .editor-body-preview {
   padding: 8px 0;
 }
+.editor-preview-overscroll {
+  padding-bottom: 48vh;
+}
+.editor-workspace .cm-editor .cm-content {
+  padding-bottom: 44vh;
+}
 .editor-article-content {
   padding: 24px 28px;
   min-width: 0;

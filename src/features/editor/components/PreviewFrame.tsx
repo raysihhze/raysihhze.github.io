@@ -69,6 +69,7 @@ export default function PreviewFrame({
           type: 'koharu-preview-source',
           source,
           mode,
+          overscroll: !example,
           ogEndpoint,
           stagedImages,
           syncTarget: syncEnabledRef.current ? latestSync.current : null,

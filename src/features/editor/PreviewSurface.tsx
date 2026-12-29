@@ -31,6 +31,7 @@ interface Preview {
   data: Record<string, unknown>;
   headings: { depth: number; slug: string; text: string }[];
   mode: 'body' | 'article';
+  overscroll: boolean;
   version: number;
 }
 
@@ -80,7 +81,14 @@ function readScrollMetrics(contentTop: number, contentBottom: number): PreviewSc
 }
 
 export default function PreviewSurface({ config, author }: Props) {
-  const [preview, setPreview] = useState<Preview>({ html: '', data: {}, headings: [], mode: 'body', version: 0 });
+  const [preview, setPreview] = useState<Preview>({
+    html: '',
+    data: {},
+    headings: [],
+    mode: 'body',
+    overscroll: false,
+    version: 0,
+  });
   const [error, setError] = useState('');
   const widePreview = useMediaQuery('(min-width: 960px)');
   const container = useRef<HTMLDivElement>(null);
@@ -154,6 +162,7 @@ export default function PreviewSurface({ config, author }: Props) {
           data: parsed.data,
           headings: result.headings,
           mode: message.mode === 'article' ? 'article' : 'body',
+          overscroll: message.overscroll === true,
           version,
         });
         setError(parsed.error ?? '');
@@ -197,9 +206,10 @@ export default function PreviewSurface({ config, author }: Props) {
     });
     const resize = new ResizeObserver(() => {
       if (pendingSync.current?.atBottom && performance.now() < settleUntil.current) {
-        const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
-        window.scrollTo({ top: maxScroll, behavior: 'instant' });
-        position.current = maxScroll;
+        const { anchors, contentTop, contentBottom } = collectLineAnchors(node);
+        const nextTop = computePreviewScrollTop(pendingSync.current, anchors, readScrollMetrics(contentTop, contentBottom));
+        window.scrollTo({ top: nextTop, behavior: 'instant' });
+        position.current = nextTop;
       }
       window.parent.postMessage(
         { type: 'koharu-preview-result', height: document.documentElement.scrollHeight, error },
@@ -224,7 +234,9 @@ export default function PreviewSurface({ config, author }: Props) {
 
   return (
     <>
-      <div className={preview.mode === 'article' ? 'editor-article' : 'editor-body-preview'}>
+      <div
+        className={`${preview.mode === 'article' ? 'editor-article' : 'editor-body-preview'}${preview.overscroll ? 'editor-preview-overscroll' : ''}`}
+      >
         {preview.mode === 'article' && (
           <header className="editor-article-cover">
             <img src="/img/site_header_800.webp" alt="博客横幅" />

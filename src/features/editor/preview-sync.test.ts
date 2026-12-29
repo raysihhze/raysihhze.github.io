@@ -79,18 +79,26 @@ test('computePreviewScrollTop handles scroll boundaries and interpolates anchors
   assert.equal(computePreviewScrollTop(makeTarget({ kind: 'scroll', bodyLine: 25, scrollRatio: 0.4 }), anchors, metrics), 888);
 });
 
-test('computePreviewScrollTop positions cursor within clamped viewport band and falls back without anchors', () => {
+test('computePreviewScrollTop positions cursor within centered viewport band and falls back without anchors', () => {
   const anchors: PreviewLineAnchor[] = [{ line: 50, top: 1000, bottom: 1040 }];
-  // viewportRatio 0.5 => band = 300px => 1000 - 300 = 700.
-  assert.equal(computePreviewScrollTop(makeTarget({ bodyLine: 50, viewportRatio: 0.5 }), anchors, metrics), 700);
-  // Clamped low band 0.2 => 120px => 1000 - 120 = 880.
-  assert.equal(computePreviewScrollTop(makeTarget({ bodyLine: 50, viewportRatio: 0.01 }), anchors, metrics), 880);
-  // Clamped high band 0.76 => 456px => 1000 - 456 = 544.
-  assert.equal(computePreviewScrollTop(makeTarget({ bodyLine: 50, viewportRatio: 0.99 }), anchors, metrics), 544);
+  // viewportRatio 0.45 => band = 270px => 1000 - 270 = 730.
+  assert.equal(computePreviewScrollTop(makeTarget({ bodyLine: 50, viewportRatio: 0.45 }), anchors, metrics), 730);
+  // Clamped low band 0.34 => 204px => 1000 - 204 = 796.
+  assert.equal(computePreviewScrollTop(makeTarget({ bodyLine: 50, viewportRatio: 0.01 }), anchors, metrics), 796);
+  // Clamped high band 0.54 => 324px => 1000 - 324 = 676 (keeps active preview centered instead of pinned at bottom).
+  assert.equal(computePreviewScrollTop(makeTarget({ bodyLine: 50, viewportRatio: 0.99 }), anchors, metrics), 676);
 
-  // Top and bottom shortcuts.
+  // Top shortcut and bottom centered overshoot (with 48vh bottom padding giving maxScroll > contentBottom - viewportHeight).
   assert.equal(computePreviewScrollTop(makeTarget({ bodyLine: 1, scrollRatio: 0.01 }), anchors, metrics), 0);
   assert.equal(computePreviewScrollTop(makeTarget({ bodyLine: 99, atBottom: true }), anchors, metrics), metrics.maxScroll);
+  const overscrollMetrics: PreviewScrollMetrics = {
+    contentTop: 0,
+    contentBottom: 2000,
+    viewportHeight: 600,
+    maxScroll: 1750,
+  };
+  // Bottom line sits around 46% from top: 2000 - 0.46 * 600 = 1724.
+  assert.equal(computePreviewScrollTop(makeTarget({ bodyLine: 99, atBottom: true }), anchors, overscrollMetrics), 1724);
 
   // Fallback with empty anchors: linear interpolation between contentTop (0) and contentBottom (2000).
   const expectedY = ((50 - 1) / (100 - 1)) * 2000;

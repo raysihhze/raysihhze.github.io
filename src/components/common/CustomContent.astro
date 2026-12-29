@@ -108,27 +108,50 @@ const spoilerRevealLabel = t(getLocaleFromUrl(Astro.url.pathname), 'content.reve
     // Enhance link preview images with error handling
     enhanceLinkPreviews(contentContainer);
 
-    // Tab group switching logic
-    const tabHeaders = contentContainer.querySelectorAll<HTMLElement>('.tab-header[role="tab"]');
-    tabHeaders.forEach((header) => {
-      header.addEventListener('click', () => {
-        const groupId = header.dataset.tabGroup;
-        const tabIndex = header.dataset.tabIndex;
-        if (!groupId || tabIndex === undefined) return;
+    // Tab group switching logic (scoped per .tab-group so repeated IDs like `;;;example` stay independent)
+    const tabGroups = contentContainer.querySelectorAll<HTMLElement>('.tab-group');
+    tabGroups.forEach((group) => {
+      if (group.dataset.tabBound === 'true') return;
+      group.dataset.tabBound = 'true';
 
-        const group = contentContainer.querySelector(`.tab-group[data-tab-group="${groupId}"]`);
-        if (!group) return;
-
-        // Update headers
-        group.querySelectorAll<HTMLElement>('.tab-header').forEach((h) => {
-          h.setAttribute('aria-selected', String(h.dataset.tabIndex === tabIndex));
+      const headers = Array.from(group.querySelectorAll<HTMLElement>(':scope > .tab-headers > .tab-header[role="tab"]'));
+      const panels = Array.from(group.querySelectorAll<HTMLElement>(':scope > .tab-panel'));
+      const select = (index: number) => {
+        headers.forEach((h, current) => {
+          const active = current === index;
+          h.setAttribute('aria-selected', String(active));
+          h.tabIndex = active ? 0 : -1;
         });
+        panels.forEach((panel, current) => {
+          const active = current === index;
+          panel.classList.toggle('active', active);
+          panel.hidden = !active;
+        });
+      };
 
-        // Update panels
-        group.querySelectorAll<HTMLElement>('.tab-panel').forEach((panel) => {
-          panel.classList.toggle('active', panel.dataset.tabIndex === tabIndex);
+      headers.forEach((header, index) => {
+        header.addEventListener('click', () => select(index));
+        header.addEventListener('keydown', (event) => {
+          const forward = event.key === 'ArrowRight';
+          const backward = event.key === 'ArrowLeft';
+          if (!forward && !backward && event.key !== 'Home' && event.key !== 'End') return;
+          event.preventDefault();
+          const next =
+            event.key === 'Home'
+              ? 0
+              : event.key === 'End'
+                ? headers.length - 1
+                : (index + (forward ? 1 : -1) + headers.length) % headers.length;
+          select(next);
+          headers[next]?.focus();
         });
       });
+
+      const activeIndex = Math.max(
+        0,
+        headers.findIndex((h) => h.getAttribute('aria-selected') === 'true'),
+      );
+      select(activeIndex);
     });
 
     // Blur spoiler click-to-reveal (default spoilers handled by spoilerjs)
