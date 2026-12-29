@@ -5,7 +5,7 @@ tags: [ py ]
 categories: [ 技术 ]
 description: 对python的相关总结
 link: python
-updated: 2026-12-29 21:10:00
+updated: 2026-12-29 21:22:10
 ---
 
 # [1.Python基础]{.pink}
@@ -126,16 +126,19 @@ Local（局部）→ Enclosing（闭包外层）→ Global（全局）→ Built-
 
 
 ### 三程
-;;;example 进程
-有独立的
+;;;example 多进程
+有独立的内存空间与解释器\
+适合cpu密集型(计算,图像处理)
 ;;;
 
-;;;example 线程
-第二页内容。
+;;;example 多线程
+共享进程的资源,受os调度\
+io密集型(磁盘读写)
 ;;;
 
 ;;;example 协程
-第二页内容。
+单线程事件循环,用户态切换\
+高并发io密集型(爬虫,微服务)
 ;;;
 
 
