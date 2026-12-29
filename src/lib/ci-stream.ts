@@ -138,7 +138,8 @@ function prepareTextBlock(element: HTMLElement): Extract<StreamBlock, { kind: 't
   if (!tokens.length) return null;
 
   const tag = element.tagName.toUpperCase();
-  const containerFade = tag === 'LI' || tag === 'BLOCKQUOTE' || element.classList.contains('note');
+  const containerFade =
+    tag === 'LI' || tag === 'BLOCKQUOTE' || element.classList.contains('note-block') || element.classList.contains('note');
   return {
     kind: 'text',
     element,
@@ -209,8 +210,16 @@ function collectBlocks(contentRoot: HTMLElement): StreamBlock[] {
     }
   };
 
-  for (const child of [...contentRoot.children]) {
-    if (child instanceof HTMLElement) pushElement(child);
+  for (const child of [...contentRoot.childNodes]) {
+    if (child instanceof HTMLElement) {
+      pushElement(child);
+    } else if (child.nodeType === Node.TEXT_NODE && (child.nodeValue ?? '').trim()) {
+      // Guard against unknown markdown directives or raw bare text nodes leaking ahead of the stream.
+      const wrapper = document.createElement('p');
+      child.parentNode?.replaceChild(wrapper, child);
+      wrapper.appendChild(child);
+      pushElement(wrapper);
+    }
   }
 
   return blocks;
