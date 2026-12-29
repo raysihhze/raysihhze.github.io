@@ -62,19 +62,89 @@
   color: hsl(var(--destructive));
 }
 
-.inline-editor-drawer {
-  border-bottom: 1px solid var(--editor-hairline);
-  background: hsl(var(--background));
-  max-height: 520px;
-  overflow-y: auto;
+@keyframes inline-drawer-scrim-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
-.inline-editor-drawer-head {
+@keyframes inline-drawer-slide-in {
+  from {
+    opacity: 0;
+    transform: translate3d(24px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+/* Narrow right-side slide-over sheet so opening Attributes / Publish never stretches the editor frame */
+.inline-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1100;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.inline-drawer-scrim {
+  position: absolute;
+  inset: 0;
+  background: rgb(15 23 42 / 0.32);
+  animation: inline-drawer-scrim-in 180ms var(--ease-out-quart, ease-out);
+}
+
+.dark .inline-drawer-scrim {
+  background: rgb(0 0 0 / 0.56);
+}
+
+.inline-drawer-sheet {
+  --editor-mono: var(--font-maple);
+  --editor-hairline: hsl(var(--border) / 0.78);
+  --editor-control: hsl(var(--muted) / 0.45);
+  --editor-hover: hsl(var(--foreground) / 0.06);
+  --editor-panel-x: 16px;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: min(376px, calc(100vw - 16px));
+  height: 100dvh;
+  overflow: hidden;
+  background: hsl(var(--background));
+  color: hsl(var(--foreground));
+  border-left: 1px solid var(--editor-hairline);
+  box-shadow: -20px 0 48px -20px rgb(0 0 0 / 0.5);
+  animation: inline-drawer-slide-in 220ms var(--ease-out-expo, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.inline-drawer-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 10px 18px 6px;
-  font-size: 14px;
+  gap: 8px;
+  min-height: 50px;
+  padding: 8px 12px 8px var(--editor-panel-x);
+  border-bottom: 1px solid var(--editor-hairline);
+  background: hsl(var(--background));
+  font-size: 14.5px;
+  flex-shrink: 0;
+}
+
+.inline-drawer-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-top: 10px;
+  padding-bottom: 20px;
+}
+
+.inline-drawer-sheet .editor-field-row {
+  grid-template-columns: 1fr;
 }
 
 .inline-editor-canvas {
@@ -103,7 +173,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .inline-editor-shell {
+  .inline-editor-shell,
+  .inline-drawer-scrim,
+  .inline-drawer-sheet {
     animation: none;
   }
 }

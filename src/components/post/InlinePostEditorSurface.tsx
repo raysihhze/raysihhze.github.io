@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { EditorColophonGroup } from '@/features/editor/colophon';
 import ArticleProperties from '@/features/editor/components/ArticleProperties';
 import CodeEditor, { type CodeEditorHandle } from '@/features/editor/components/CodeEditor';
@@ -53,6 +54,15 @@ export default function InlinePostEditorSurface({
   useEffect(() => {
     void hydrateStagedImages().then(() => editorRef.current?.refreshLivePreview());
   }, []);
+
+  useEffect(() => {
+    if (!drawer) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setDrawer(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [drawer]);
 
   const editSource = (transform: (current: string) => string) => {
     try {
@@ -178,38 +188,51 @@ export default function InlinePostEditorSurface({
         </div>
       )}
 
-      {drawer && (
-        <div className="inline-editor-drawer">
-          <div className="inline-editor-drawer-head">
-            <strong>{drawer === 'publish' ? '发布更新至 GitHub' : '文章属性'}</strong>
-            <button type="button" className="editor-icon-button" aria-label="收起面板" onClick={() => setDrawer(null)}>
-              <EditorIcon name="close" />
-            </button>
-          </div>
-          {drawer === 'publish' ? (
-            <GitHubPublishPanel
-              source={source}
-              isUpdate
-              existingRepoPath={repoPath}
-              categoryMap={categoryMap}
-              onPublished={(result) => {
-                onPublished(result.updatedSource, result.commitSha);
-                setStatus(`已推送至 GitHub (${result.commitSha.slice(0, 7)})，约 1 分钟后上线`);
-              }}
-            />
-          ) : (
-            <ArticleProperties
-              data={parsed.data}
-              error={parsed.error}
-              colophon={colophon}
-              availableTags={availableTags}
-              availableCategories={availableCategories}
-              onChange={(key, value) => editSource((s) => updateEditorProperty(s, key, value))}
-              onListChange={(key, edit: ListEdit) => editSource((s) => updateEditorList(s, key, edit))}
-            />
-          )}
-        </div>
-      )}
+      {drawer &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="inline-drawer-backdrop"
+            role="dialog"
+            aria-modal="true"
+            aria-label={drawer === 'publish' ? '发布更新至 GitHub' : '文章属性'}
+          >
+            <div className="inline-drawer-scrim" aria-hidden="true" onClick={() => setDrawer(null)} />
+            <aside className="inline-drawer-sheet">
+              <header className="inline-drawer-head">
+                <strong>{drawer === 'publish' ? '发布更新至 GitHub' : '文章属性'}</strong>
+                <button type="button" className="editor-icon-button" aria-label="收起面板" onClick={() => setDrawer(null)}>
+                  <EditorIcon name="close" />
+                </button>
+              </header>
+              <div className="inline-drawer-body">
+                {drawer === 'publish' ? (
+                  <GitHubPublishPanel
+                    source={source}
+                    isUpdate
+                    existingRepoPath={repoPath}
+                    categoryMap={categoryMap}
+                    onPublished={(result) => {
+                      onPublished(result.updatedSource, result.commitSha);
+                      setStatus(`已推送至 GitHub (${result.commitSha.slice(0, 7)})，约 1 分钟后上线`);
+                    }}
+                  />
+                ) : (
+                  <ArticleProperties
+                    data={parsed.data}
+                    error={parsed.error}
+                    colophon={colophon}
+                    availableTags={availableTags}
+                    availableCategories={availableCategories}
+                    onChange={(key, value) => editSource((s) => updateEditorProperty(s, key, value))}
+                    onListChange={(key, edit: ListEdit) => editSource((s) => updateEditorList(s, key, edit))}
+                  />
+                )}
+              </div>
+            </aside>
+          </div>,
+          document.body,
+        )}
 
       <div className="inline-editor-canvas">
         <CodeEditor

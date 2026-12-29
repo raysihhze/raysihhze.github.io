@@ -540,11 +540,11 @@
 }
 /* The moving shell must not scroll: animating a scroll container repaints its whole content every frame. */
 .editor-panel {
-  --editor-panel-x: 20px;
+  --editor-panel-x: 18px;
   position: relative;
   display: flex;
   flex-direction: column;
-  width: min(440px, 100%);
+  width: min(380px, 100%);
   height: 100%;
   overflow: hidden;
   background: hsl(var(--background));
@@ -719,7 +719,10 @@
 }
 .editor-colophon .editor-switch-item {
   flex-shrink: 0;
-  min-height: 28px;
+  min-height: 26px;
+  padding-inline: 7px;
+  gap: 3px;
+  font-size: 11px;
 }
 .editor-chips.editor-colophon-chips {
   flex-wrap: wrap;
@@ -733,8 +736,8 @@
   gap: 5px;
 }
 .editor-colophon-icon {
-  width: 15px;
-  height: 15px;
+  width: 12.5px;
+  height: 12.5px;
   flex-shrink: 0;
 }
 .editor-colophon .editor-muted {
