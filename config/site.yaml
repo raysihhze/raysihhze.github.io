@@ -31,6 +31,7 @@ i18n:
 
 categoryMap:
   笔记: note
+  技术: tech
   工程: engineering
   工具: tools
   随笔: life

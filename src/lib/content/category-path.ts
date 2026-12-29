@@ -4,7 +4,14 @@
  */
 
 import { categoryMap } from '@lib/config/site';
-import { encodeSlug } from '../url';
+import { buildCategoryPathWithMap, resolveCategorySlug as resolveCategorySlugWithMap } from './index-categories';
+
+/**
+ * Resolve a category name to its raw (unencoded) URL slug segment using site `categoryMap`.
+ */
+export function resolveCategorySlug(name: string): string {
+  return resolveCategorySlugWithMap(name, categoryMap);
+}
 
 /**
  * Build category path from category names
@@ -12,13 +19,7 @@ import { encodeSlug } from '../url';
  * @returns Category path like "/categories/note/front-end"
  */
 export function buildCategoryPath(categoryNames: string | string[]): string {
-  if (!categoryNames) return '';
-
-  const names = Array.isArray(categoryNames) ? categoryNames : [categoryNames];
-  if (names.length === 0) return '';
-
-  const slugs = names.map((name) => encodeSlug(categoryMap[name]));
-  return `/categories/${slugs.join('/')}`;
+  return buildCategoryPathWithMap(categoryNames, categoryMap);
 }
 
 /**

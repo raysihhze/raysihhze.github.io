@@ -5,8 +5,9 @@
 import { categoryMap } from '@lib/config/site';
 import { getContentFeaturedCategoryField, getContentSeriesField } from '@/i18n/content';
 import type { Locale } from '@/i18n/types';
-import { encodeSlug } from '../url';
 import { memoize } from './cache';
+import { resolveCategorySlug } from './category-path';
+import { resolveCategoryNameByLink } from './index-categories';
 import { getSortedPosts } from './posts';
 import type { Category, CategoryListResult } from './types';
 
@@ -17,7 +18,7 @@ for (const [name, slug] of Object.entries(categoryMap)) {
 }
 
 // Re-export pure path utilities (defined in category-path.ts to break circular dependency)
-export { buildCategoryPath, getCategoryArr } from './category-path';
+export { buildCategoryPath, getCategoryArr, resolveCategorySlug } from './category-path';
 
 // Re-export category translation function
 export { translateCategoryName } from './category-translate';
@@ -103,7 +104,8 @@ export function getCategoryLinks(categories?: Category[], parentLink?: string): 
   if (!categories?.length) return [];
   const res: string[] = [];
   categories.forEach((category: Category) => {
-    const link = encodeSlug(categoryMap[category.name]);
+    const link = resolveCategorySlug(category.name);
+    if (!link) return;
     const fullLink = parentLink ? `${parentLink}/${link}` : link;
     res.push(fullLink);
     if (category?.children?.length) {
@@ -120,17 +122,7 @@ export function getCategoryLinks(categories?: Category[], parentLink?: string): 
  * @returns 前端
  */
 export function getCategoryNameByLink(link: string): string {
-  if (!link) return '';
-
-  // Remove leading/trailing slashes and split
-  const cleanLink = link.replace(/^\/+|\/+$/g, '');
-  if (!cleanLink) return '';
-
-  const segments = cleanLink.split('/').filter(Boolean); // Filter out empty segments
-  if (segments.length === 0) return '';
-
-  const lastSegment = decodeURIComponent(segments[segments.length - 1]);
-  return slugToName.get(lastSegment) ?? '';
+  return resolveCategoryNameByLink(link, slugToName);
 }
 
 /**
