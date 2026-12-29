@@ -35,49 +35,84 @@ interface ContainerOptions {
 const MAX_CONTAINER_DEPTH = 10;
 const NOTE_TYPES = '(?:default|primary|info|success|warning|danger)';
 
+interface ContainerResult {
+  lines: string[];
+  lineMap: number[];
+}
+
 /**
  * Process container syntax (:::, +++, ;;;) and Hexo tags in raw markdown text.
- * Returns the text with containers/tags replaced by HTML blocks.
+ * Returns both transformed lines and a 1-based `lineMap` mapping each output line
+ * back to its original 1-based source line number.
  */
-function processContainers(text: string, opts: ContainerOptions = {}, _depth = 0): string {
+function processContainersWithLineMap(
+  lines: string[],
+  opts: ContainerOptions = {},
+  _depth = 0,
+  lineOffset = 1,
+): ContainerResult {
   // Guard against excessive nesting (malicious or accidental)
-  if (_depth >= MAX_CONTAINER_DEPTH) return text;
+  if (_depth >= MAX_CONTAINER_DEPTH) {
+    return { lines: [...lines], lineMap: lines.map((_, idx) => lineOffset + idx) };
+  }
   const containers = opts.enableContainers !== false;
   const hexoTags = opts.enableHexoTags !== false;
-  // Use regex to handle both \n and \r\n regardless of the runtime OS
-  const lines = text.split(/\r?\n/);
   const output: string[] = [];
+  const lineMap: number[] = [];
   let i = 0;
+
+  const pushLine = (value: string, sourceLine: number) => {
+    if (value.includes('\n')) {
+      for (const part of value.split('\n')) {
+        output.push(part);
+        lineMap.push(sourceLine);
+      }
+      return;
+    }
+    output.push(value);
+    lineMap.push(sourceLine);
+  };
+
+  const pushResult = (result: ContainerResult) => {
+    for (let k = 0; k < result.lines.length; k++) {
+      output.push(result.lines[k]);
+      lineMap.push(result.lineMap[k]);
+    }
+  };
 
   // Track tab groups for grouping consecutive ;;; with same id
   let pendingTabId: string | null = null;
-  let pendingTabs: { name: string; lines: string[] }[] = [];
+  let pendingTabs: { name: string; lines: string[]; startLine: number; innerStartLine: number; endLine: number }[] = [];
 
   function flushTabs() {
     if (pendingTabs.length === 0 || !pendingTabId) return;
     const groupId = pendingTabId;
+    const firstStart = pendingTabs[0].startLine;
+    const lastEnd = pendingTabs[pendingTabs.length - 1].endLine;
 
-    output.push('');
-    output.push(`<div class="tab-group" data-tab-group="${escapeHtml(groupId)}">`);
-    output.push(`<div class="tab-headers" role="tablist">`);
+    pushLine('', firstStart);
+    pushLine(`<div class="tab-group" data-tab-group="${escapeHtml(groupId)}">`, firstStart);
+    pushLine(`<div class="tab-headers" role="tablist">`, firstStart);
     for (let t = 0; t < pendingTabs.length; t++) {
       const isActive = t === 0;
-      output.push(
+      pushLine(
         `<button class="tab-header" role="tab" aria-selected="${isActive}" data-tab-index="${t}" data-tab-group="${escapeHtml(groupId)}">${escapeHtml(pendingTabs[t].name)}</button>`,
+        pendingTabs[t].startLine,
       );
     }
-    output.push('</div>');
+    pushLine('</div>', firstStart);
     for (let t = 0; t < pendingTabs.length; t++) {
       const isActive = t === 0;
-      output.push(`<div class="tab-panel${isActive ? ' active' : ''}" role="tabpanel" data-tab-index="${t}">`);
-      output.push('');
-      // Recursively process inner content
-      output.push(processContainers(pendingTabs[t].lines.join('\n'), opts, _depth + 1));
-      output.push('');
-      output.push('</div>');
+      const tab = pendingTabs[t];
+      pushLine(`<div class="tab-panel${isActive ? ' active' : ''}" role="tabpanel" data-tab-index="${t}">`, tab.startLine);
+      pushLine('', tab.startLine);
+      // Recursively process inner content while preserving exact raw source line numbers
+      pushResult(processContainersWithLineMap(tab.lines, opts, _depth + 1, tab.innerStartLine));
+      pushLine('', tab.endLine);
+      pushLine('</div>', tab.endLine);
     }
-    output.push('</div>');
-    output.push('');
+    pushLine('</div>', lastEnd);
+    pushLine('', lastEnd);
 
     pendingTabs = [];
     pendingTabId = null;
@@ -90,6 +125,7 @@ function processContainers(text: string, opts: ContainerOptions = {}, _depth = 0
 
   while (i < lines.length) {
     const line = lines[i];
+    const currentSourceLine = lineOffset + i;
 
     // Detect code fence boundaries (``` or ~~~ with 3+ chars)
     const fenceMatch = line.match(/^(`{3,}|~{3,})/);
@@ -101,7 +137,7 @@ function processContainers(text: string, opts: ContainerOptions = {}, _depth = 0
         codeFenceChar = matchChar;
         codeFenceLen = matchLen;
         flushTabs();
-        output.push(line);
+        pushLine(line, currentSourceLine);
         i++;
         continue;
       }
@@ -110,7 +146,7 @@ function processContainers(text: string, opts: ContainerOptions = {}, _depth = 0
         inCodeFence = false;
         codeFenceChar = '';
         codeFenceLen = 0;
-        output.push(line);
+        pushLine(line, currentSourceLine);
         i++;
         continue;
       }
@@ -118,7 +154,7 @@ function processContainers(text: string, opts: ContainerOptions = {}, _depth = 0
 
     // Inside code fence → pass through unchanged
     if (inCodeFence) {
-      output.push(line);
+      pushLine(line, currentSourceLine);
       i++;
       continue;
     }
@@ -129,10 +165,14 @@ function processContainers(text: string, opts: ContainerOptions = {}, _depth = 0
       flushTabs();
       const style = noteMatch[1];
       const noIcon = noteMatch[2] === 'no-icon';
+      const startLine = currentSourceLine;
+      const innerStartLine = currentSourceLine + 1;
       const innerLines: string[] = [];
       i++;
       let depth = 1;
+      let endLine = startLine;
       while (i < lines.length && depth > 0) {
+        endLine = lineOffset + i;
         if (/^:::\s*$/.test(lines[i])) {
           depth--;
           if (depth === 0) {
@@ -146,13 +186,13 @@ function processContainers(text: string, opts: ContainerOptions = {}, _depth = 0
         i++;
       }
       const noIconClass = noIcon ? ' no-icon' : '';
-      output.push('');
-      output.push(`<div class="note-block note-${style}${noIconClass}">`);
-      output.push('');
-      output.push(processContainers(innerLines.join('\n'), opts, _depth + 1));
-      output.push('');
-      output.push('</div>');
-      output.push('');
+      pushLine('', startLine);
+      pushLine(`<div class="note-block note-${style}${noIconClass}">`, startLine);
+      pushLine('', startLine);
+      pushResult(processContainersWithLineMap(innerLines, opts, _depth + 1, innerStartLine));
+      pushLine('', endLine);
+      pushLine('</div>', endLine);
+      pushLine('', endLine);
       continue;
     }
 
@@ -162,10 +202,14 @@ function processContainers(text: string, opts: ContainerOptions = {}, _depth = 0
       flushTabs();
       const style = collapseMatch[1];
       const title = collapseMatch[2];
+      const startLine = currentSourceLine;
+      const innerStartLine = currentSourceLine + 1;
       const innerLines: string[] = [];
       i++;
       let depth = 1;
+      let endLine = startLine;
       while (i < lines.length && depth > 0) {
+        endLine = lineOffset + i;
         if (/^\+\+\+\s*$/.test(lines[i])) {
           depth--;
           if (depth === 0) {
@@ -178,16 +222,16 @@ function processContainers(text: string, opts: ContainerOptions = {}, _depth = 0
         innerLines.push(lines[i]);
         i++;
       }
-      output.push('');
-      output.push(`<details class="collapse-block collapse-${style}">`);
-      output.push(`<summary>${escapeHtml(title)}</summary>`);
-      output.push(`<div class="collapse-content">`);
-      output.push('');
-      output.push(processContainers(innerLines.join('\n'), opts, _depth + 1));
-      output.push('');
-      output.push('</div>');
-      output.push('</details>');
-      output.push('');
+      pushLine('', startLine);
+      pushLine(`<details class="collapse-block collapse-${style}">`, startLine);
+      pushLine(`<summary>${escapeHtml(title)}</summary>`, startLine);
+      pushLine(`<div class="collapse-content">`, startLine);
+      pushLine('', startLine);
+      pushResult(processContainersWithLineMap(innerLines, opts, _depth + 1, innerStartLine));
+      pushLine('', endLine);
+      pushLine('</div>', endLine);
+      pushLine('</details>', endLine);
+      pushLine('', endLine);
       continue;
     }
 
@@ -196,10 +240,14 @@ function processContainers(text: string, opts: ContainerOptions = {}, _depth = 0
     if (tabMatch) {
       const tabId = tabMatch[1];
       const tabName = tabMatch[2];
+      const startLine = currentSourceLine;
+      const innerStartLine = currentSourceLine + 1;
       const innerLines: string[] = [];
       i++;
       let depth = 1;
+      let endLine = startLine;
       while (i < lines.length && depth > 0) {
+        endLine = lineOffset + i;
         if (/^;;;\s*$/.test(lines[i])) {
           depth--;
           if (depth === 0) {
@@ -214,11 +262,11 @@ function processContainers(text: string, opts: ContainerOptions = {}, _depth = 0
       }
 
       if (pendingTabId === tabId) {
-        pendingTabs.push({ name: tabName, lines: innerLines });
+        pendingTabs.push({ name: tabName, lines: innerLines, startLine, innerStartLine, endLine });
       } else {
         flushTabs();
         pendingTabId = tabId;
-        pendingTabs = [{ name: tabName, lines: innerLines }];
+        pendingTabs = [{ name: tabName, lines: innerLines, startLine, innerStartLine, endLine }];
       }
       continue;
     }
@@ -226,6 +274,7 @@ function processContainers(text: string, opts: ContainerOptions = {}, _depth = 0
     // {% links %} ... {% endlinks %}
     if (hexoTags && line.trim() === '{% links %}') {
       flushTabs();
+      const startLine = currentSourceLine;
       const yamlLines: string[] = [];
       i++;
       while (i < lines.length && lines[i].trim() !== '{% endlinks %}') {
@@ -237,12 +286,12 @@ function processContainers(text: string, opts: ContainerOptions = {}, _depth = 0
       try {
         const data = YAML.load(yamlLines.join('\n')) as FriendLinkData[];
         if (Array.isArray(data)) {
-          output.push('');
-          output.push(renderFriendLinks(data));
-          output.push('');
+          pushLine('', startLine);
+          pushLine(renderFriendLinks(data), startLine);
+          pushLine('', startLine);
         }
       } catch {
-        output.push(`<!-- Failed to parse links YAML -->`);
+        pushLine(`<!-- Failed to parse links YAML -->`, startLine);
       }
       continue;
     }
@@ -251,6 +300,7 @@ function processContainers(text: string, opts: ContainerOptions = {}, _depth = 0
     const mediaMatch = hexoTags && line.trim().match(/^{% media (audio|video) %}$/);
     if (mediaMatch) {
       flushTabs();
+      const startLine = currentSourceLine;
       const mediaType = mediaMatch[1];
       const yamlLines: string[] = [];
       i++;
@@ -264,17 +314,17 @@ function processContainers(text: string, opts: ContainerOptions = {}, _depth = 0
         const data = YAML.load(yamlLines.join('\n')) as MediaItem[];
         if (Array.isArray(data)) {
           if (mediaType === 'audio') {
-            output.push('');
-            output.push(renderAudioMedia(data));
-            output.push('');
+            pushLine('', startLine);
+            pushLine(renderAudioMedia(data), startLine);
+            pushLine('', startLine);
           } else {
-            output.push('');
-            output.push(renderVideoMedia(data));
-            output.push('');
+            pushLine('', startLine);
+            pushLine(renderVideoMedia(data), startLine);
+            pushLine('', startLine);
           }
         }
       } catch {
-        output.push(`<!-- Failed to parse media YAML -->`);
+        pushLine(`<!-- Failed to parse media YAML -->`, startLine);
       }
       continue;
     }
@@ -286,12 +336,12 @@ function processContainers(text: string, opts: ContainerOptions = {}, _depth = 0
       continue;
     }
     flushTabs();
-    output.push(line);
+    pushLine(line, currentSourceLine);
     i++;
   }
 
   flushTabs();
-  return output.join('\n');
+  return { lines: output, lineMap };
 }
 
 /**
@@ -356,6 +406,43 @@ function processOutsideProtectedRegions(text: string, fn: (segment: string) => s
 }
 
 /**
+ * Main preprocessor function returning both the transformed text and a 1-based line map
+ * mapping each transformed line back to its original 1-based source line number.
+ */
+export function preprocessShokaSyntaxWithLineMap(
+  source: string,
+  options?: {
+    enableContainers?: boolean;
+    enableHexoTags?: boolean;
+    enableSuperSub?: boolean;
+  },
+): { text: string; lineMap: number[] } {
+  const rawLines = source.split(/\r?\n/);
+  let result = source;
+  let lineMap: number[] = rawLines.map((_, idx) => idx + 1);
+
+  // Process block-level containers and Hexo tags
+  if (options?.enableContainers !== false || options?.enableHexoTags !== false) {
+    const processed = processContainersWithLineMap(rawLines, {
+      enableContainers: options?.enableContainers,
+      enableHexoTags: options?.enableHexoTags,
+    });
+    result = processed.lines.join('\n');
+    lineMap = processed.lineMap;
+  }
+
+  // Process escaped delimiters before remark parsing consumes backslashes
+  result = processOutsideProtectedRegions(result, processEscapedDelimiters);
+
+  // Process inline sub/sup before GFM strikethrough conflicts
+  if (options?.enableSuperSub !== false) {
+    result = processInlineSuperSub(result);
+  }
+
+  return { text: result, lineMap };
+}
+
+/**
  * Main preprocessor function.
  * Transforms raw Markdown source text before remark parsing.
  */
@@ -367,23 +454,5 @@ export function preprocessShokaSyntax(
     enableSuperSub?: boolean;
   },
 ): string {
-  let result = source;
-
-  // Process block-level containers and Hexo tags
-  if (options?.enableContainers !== false || options?.enableHexoTags !== false) {
-    result = processContainers(result, {
-      enableContainers: options?.enableContainers,
-      enableHexoTags: options?.enableHexoTags,
-    });
-  }
-
-  // Process escaped delimiters before remark parsing consumes backslashes
-  result = processOutsideProtectedRegions(result, processEscapedDelimiters);
-
-  // Process inline sub/sup before GFM strikethrough conflicts
-  if (options?.enableSuperSub !== false) {
-    result = processInlineSuperSub(result);
-  }
-
-  return result;
+  return preprocessShokaSyntaxWithLineMap(source, options).text;
 }

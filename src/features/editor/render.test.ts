@@ -316,3 +316,42 @@ test('headings, paragraphs, tables, and code blocks emit data-source-line anchor
   );
   assert.match(html, /<pre[^>]*class="mermaid"[^>]*data-source-line="13"|<pre[^>]*data-source-line="13"[^>]*class="mermaid"/);
 });
+
+test('data-source-line stays aligned to raw lines after Shoka tab, note, and collapse containers', async () => {
+  const lines = [
+    '## 第一节', // 1
+    '', // 2
+    ';;;g1 作用域', // 3
+    '作用域内容', // 4
+    ';;;', // 5
+    '', // 6
+    ';;;g1 闭包', // 7
+    '闭包第一行', // 8
+    ';;;', // 9
+    '', // 10
+    ':::info', // 11
+    '提醒内容', // 12
+    ':::', // 13
+    '', // 14
+    '+++warning 折叠标题', // 15
+    '折叠内容', // 16
+    '+++', // 17
+    '', // 18
+    '## 1.4 GIL', // 19
+    '', // 20
+    '```md', // 21
+    '为啥要开：', // 22
+    '```', // 23
+  ];
+  const { html } = await renderEditorMarkdown(lines.join('\n'));
+  assert.match(html, /<h2[^>]*data-source-line="1"[^>]*>第一节/);
+  assert.match(html, /<p[^>]*data-source-line="4"[^>]*>作用域内容/);
+  assert.match(html, /<p[^>]*data-source-line="8"[^>]*>闭包第一行/);
+  assert.match(html, /<p[^>]*data-source-line="12"[^>]*>提醒内容/);
+  assert.match(html, /<p[^>]*data-source-line="16"[^>]*>折叠内容/);
+  assert.match(html, /<h2[^>]*data-source-line="19"[^>]*>1\.4 GIL/);
+  assert.match(
+    html,
+    /<pre[^>]*data-language="md"[^>]*data-source-line="21"|<pre[^>]*data-source-line="21"[^>]*data-language="md"/,
+  );
+});

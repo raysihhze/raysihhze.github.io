@@ -13,6 +13,7 @@ import remarkRehype from 'remark-rehype';
 import { type BundledLanguage, createHighlighter } from 'shiki';
 import { unified } from 'unified';
 import { visit } from 'unist-util-visit';
+import type { VFile } from 'vfile';
 import { normalizeContentConfig } from '../../lib/config/content';
 import type { ContentConfig } from '../../lib/config/types';
 import { classifyLink, isStandaloneLinkParagraph } from '../../lib/markdown/link-utils';
@@ -138,17 +139,19 @@ const sourceLineNodeTypes = new Set([
 ]);
 
 function remarkSourceLines() {
-  return (tree: MarkdownRoot) => {
+  return (tree: MarkdownRoot, file: VFile) => {
+    const lineMap = (file.data as { shokaLineMap?: readonly number[] }).shokaLineMap;
     visit(tree, (node) => {
       if (!sourceLineNodeTypes.has(node.type)) return;
       const line = node.position?.start?.line;
       if (typeof line !== 'number' || line < 1) return;
+      const mapped = lineMap?.[line - 1] ?? line;
       const data = (node.data ?? {}) as { hProperties?: Record<string, unknown> };
       node.data = {
         ...data,
         hProperties: {
           ...data.hProperties,
-          'data-source-line': String(line),
+          'data-source-line': String(mapped),
         },
       };
     });

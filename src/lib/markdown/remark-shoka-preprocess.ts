@@ -23,7 +23,7 @@ import remarkParse from 'remark-parse';
 import { unified } from 'unified';
 import type { VFile } from 'vfile';
 import { remarkLiteralDirectives } from './remark-literal-directives';
-import { preprocessShokaSyntax } from './shoka-preprocessor';
+import { preprocessShokaSyntaxWithLineMap } from './shoka-preprocessor';
 
 interface RemarkShokaPreprocessOptions {
   enableContainers?: boolean;
@@ -48,11 +48,14 @@ export function remarkShokaPreprocess(options?: RemarkShokaPreprocessOptions) {
     const raw = String(file.value);
     if (!raw) return;
 
-    const processed = preprocessShokaSyntax(raw, {
+    const { text: processed, lineMap } = preprocessShokaSyntaxWithLineMap(raw, {
       enableContainers: options?.enableContainers,
       enableHexoTags: options?.enableHexoTags,
       enableSuperSub: options?.enableSuperSub,
     });
+
+    // Expose line mapping so editor preview source-line anchors stay aligned to raw lines.
+    file.data.shokaLineMap = lineMap;
 
     // If no changes, skip re-parse
     if (processed === raw) return;
