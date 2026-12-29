@@ -2,6 +2,12 @@ import DOMPurify from 'dompurify';
 
 import { type PreviewMetadataResponse, readLinkMetadata } from './link-metadata';
 import { createLinkRequestPool } from './link-request-pool';
+import { resolveRestoredTabIndex, type SavedTabSelection } from './preview-sync';
+
+export interface PreviewUiState {
+  tabs: Map<string, SavedTabSelection>;
+  collapses: Map<string, boolean>;
+}
 
 const requestLink = createLinkRequestPool<PreviewMetadataResponse>({
   async load(key, signal) {
@@ -34,7 +40,7 @@ function fetchLink(endpoint: string, url: string, signal: AbortSignal): Promise<
 }
 
 /** Scope every listener and deferred DOM write to one preview revision. */
-export function enhanceEditorPreview(container: HTMLElement): () => void {
+export function enhanceEditorPreview(container: HTMLElement, uiState?: PreviewUiState): () => void {
   const doc = container.ownerDocument;
   const win = doc.defaultView;
   const cleanups: (() => void)[] = [];
@@ -104,7 +110,9 @@ export function enhanceEditorPreview(container: HTMLElement): () => void {
   container.querySelectorAll<HTMLElement>('.tab-group').forEach((group, groupIndex) => {
     const headers = Array.from(group.querySelectorAll<HTMLElement>(':scope > .tab-headers > .tab-header'));
     const panels = Array.from(group.querySelectorAll<HTMLElement>(':scope > .tab-panel'));
-    const select = (index: number) => {
+    const labels = headers.map((header) => header.textContent?.trim() ?? '');
+    const stateKey = `${group.dataset.tabGroup ?? ''}:${groupIndex}`;
+    const select = (index: number, persist = true) => {
       headers.forEach((header, current) => {
         header.setAttribute('aria-selected', String(index === current));
         header.tabIndex = index === current ? 0 : -1;
@@ -113,6 +121,9 @@ export function enhanceEditorPreview(container: HTMLElement): () => void {
         panel.classList.toggle('active', current === index);
         panel.hidden = current !== index;
       });
+      if (persist && uiState) {
+        uiState.tabs.set(stateKey, { index, label: labels[index] ?? '' });
+      }
     };
     headers.forEach((header, index) => {
       const id = `editor-tab-${groupIndex}-${index}`;
@@ -138,7 +149,16 @@ export function enhanceEditorPreview(container: HTMLElement): () => void {
         headers[next]?.focus();
       });
     });
-    select(0);
+    select(resolveRestoredTabIndex(labels, uiState?.tabs.get(stateKey)), false);
+  });
+
+  container.querySelectorAll<HTMLDetailsElement>('details.collapse-block').forEach((details, collapseIndex) => {
+    const stateKey = `collapse:${collapseIndex}`;
+    const savedOpen = uiState?.collapses.get(stateKey);
+    if (savedOpen !== undefined) details.open = savedOpen;
+    listen(details, 'toggle', () => {
+      uiState?.collapses.set(stateKey, details.open);
+    });
   });
 
   container.querySelectorAll<HTMLElement>('spoiler-span, .spoiler.blur').forEach((spoiler) => {
@@ -296,7 +316,7 @@ export function enhanceEditorPreview(container: HTMLElement): () => void {
       if (!unlocked) continue;
       remaining.delete(block);
       if (decryptedScopes.has(unlocked)) continue;
-      const cleanup = enhanceEditorPreview(unlocked);
+      const cleanup = enhanceEditorPreview(unlocked, uiState);
       decryptedScopes.set(unlocked, cleanup);
       ownedDecryptedRoots.add(unlocked);
     }

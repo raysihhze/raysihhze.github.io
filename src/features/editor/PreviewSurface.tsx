@@ -13,7 +13,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createEditorRenderer } from './browser-worker';
 import { parseEditorDocument } from './document';
 import { rewriteStagedImageUrls } from './image-store';
-import { enhanceEditorPreview } from './preview-enhance';
+import { enhanceEditorPreview, type PreviewUiState } from './preview-enhance';
 import {
   computePreviewScrollTop,
   isPreviewSyncTarget,
@@ -88,6 +88,7 @@ export default function PreviewSurface({ config, author }: Props) {
   const position = useRef(0);
   const pendingSync = useRef<PreviewSyncTarget | null>(null);
   const settleUntil = useRef(0);
+  const uiState = useRef<PreviewUiState>({ tabs: new Map(), collapses: new Map() });
   const endpoint = useRef('/api/editor/og');
 
   useEffect(() => {
@@ -179,7 +180,7 @@ export default function PreviewSurface({ config, author }: Props) {
     const node = container.current;
     if (!node) return;
     node.dataset.editorOgEndpoint = endpoint.current;
-    const cleanup = enhanceEditorPreview(node);
+    const cleanup = enhanceEditorPreview(node, uiState.current);
     const cleanupImages = enhanceImages(node);
     requestAnimationFrame(() => {
       window.scrollTo({ top: position.current, behavior: 'instant' });

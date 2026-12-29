@@ -7,6 +7,7 @@ import {
   type PreviewLineAnchor,
   type PreviewScrollMetrics,
   type PreviewSyncTarget,
+  resolveRestoredTabIndex,
 } from './preview-sync';
 
 const metrics: PreviewScrollMetrics = {
@@ -105,4 +106,16 @@ test('isPreviewSyncTarget validates postMessage sync payloads strictly', () => {
   assert.equal(isPreviewSyncTarget({ ...makeTarget({}), kind: 'jump' }), false);
   assert.equal(isPreviewSyncTarget({ ...makeTarget({}), bodyLine: Number.NaN }), false);
   assert.equal(isPreviewSyncTarget({ ...makeTarget({}), atBottom: 'yes' }), false);
+});
+
+test('resolveRestoredTabIndex preserves selected tab by label or clamped index across re-renders', () => {
+  assert.equal(resolveRestoredTabIndex(['作用域', '闭包'], undefined), 0);
+  assert.equal(resolveRestoredTabIndex(['作用域', '闭包'], { index: 1, label: '闭包' }), 1);
+  // Matches by label even if a new tab was inserted ahead of it.
+  assert.equal(resolveRestoredTabIndex(['基础', '作用域', '闭包'], { index: 1, label: '闭包' }), 2);
+  // Falls back to the same index while renaming the currently active tab.
+  assert.equal(resolveRestoredTabIndex(['作用域', '闭包原理'], { index: 1, label: '闭包' }), 1);
+  // Clamps safely if trailing tabs were removed.
+  assert.equal(resolveRestoredTabIndex(['作用域'], { index: 2, label: '已删除' }), 0);
+  assert.equal(resolveRestoredTabIndex([], { index: 1, label: '闭包' }), 0);
 });

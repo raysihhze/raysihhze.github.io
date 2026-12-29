@@ -28,6 +28,21 @@ export interface BodyLineContext {
   inFrontmatter: boolean;
 }
 
+export interface SavedTabSelection {
+  index: number;
+  label: string;
+}
+
+/** Resolve which tab index to keep active after a preview DOM re-render. */
+export function resolveRestoredTabIndex(labels: readonly string[], saved?: SavedTabSelection): number {
+  if (!saved || labels.length === 0) return 0;
+  if (saved.label) {
+    const matched = labels.indexOf(saved.label);
+    if (matched >= 0) return matched;
+  }
+  return Math.max(0, Math.min(labels.length - 1, saved.index));
+}
+
 const SCROLL_TOP_PADDING = 12;
 const MIN_CURSOR_BAND = 0.2;
 const MAX_CURSOR_BAND = 0.76;
