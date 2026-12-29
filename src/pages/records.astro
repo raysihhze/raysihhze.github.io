@@ -1,0 +1,166 @@
+---
+import HomeSider from '@components/layout/HomeSider.astro';
+import Cover from '@components/ui/cover/Cover.astro';
+import { Layout, TwoColumnLayout } from '@layouts/index';
+import { siteConfig, siteTimezone } from '@lib/config/site';
+import { getSortedPosts } from '@lib/content';
+import { buildWritingRecords } from '@lib/content/writing-stats';
+import { Icon } from 'astro-icon/components';
+import { defaultLocale, localizedPath } from '@/i18n';
+
+interface Props {
+  locale?: string;
+}
+
+const { locale = defaultLocale } = Astro.props;
+const posts = await getSortedPosts(locale);
+const records = buildWritingRecords(posts, siteTimezone);
+---
+
+<Layout
+  articleTools={false}
+  locale={locale}
+  title={`写作记录 | ${siteConfig.title}`}
+  description="创作字数里程碑、365 天写作热力图与自动解锁成就看板。"
+>
+  <TwoColumnLayout showPostFooter={false}>
+    <Cover compact slot="cover" title="写作记录" />
+    <HomeSider slot="sider" />
+    <div class="index-surface shadow-box writing-records">
+      <nav class="archive-view-switch" aria-label="归档视图切换">
+        <a href={localizedPath('/records', locale)} class="archive-switch-pill is-active" aria-current="page">
+          <Icon name="ri:bar-chart-grouped-line" class="size-4" aria-hidden="true" />
+          <span>写作记录</span>
+        </a>
+        <a href={localizedPath('/archives', locale)} class="archive-switch-pill">
+          <Icon name="ri:history-line" class="size-4" aria-hidden="true" />
+          <span>文章时间轴</span>
+        </a>
+      </nav>
+
+      {/* 1. Status & Level Hero Banner */}
+      <section class="records-banner spotlight-card">
+        <div class="records-banner-main">
+          <div class="records-level-row">
+            <span class="records-level-pill">Lv.{records.level.level} · {records.level.title}</span>
+            <span class="records-status-dot" aria-hidden="true"></span>
+            <span class="records-status-text">{records.statusMessage}</span>
+          </div>
+          <p class="records-level-sub">
+            {records.level.nextTitle && records.level.nextWords
+              ? `再写 ${(records.level.nextWords - records.totalWords).toLocaleString()} 字解锁「${records.level.nextTitle}」`
+              : '已达最高创作等级，继续保持输出节奏'}
+          </p>
+          <div class="records-bar-track" aria-hidden="true">
+            <div class="records-bar-fill" style={`width: ${Math.max(4, records.level.percent)}%`}></div>
+          </div>
+        </div>
+        <a href="/editor/" class="records-cta">
+          <Icon name="ri:edit-box-line" class="size-4" aria-hidden="true" />
+          <span>去写一篇</span>
+          <Icon name="ri:arrow-right-line" class="size-3.5" aria-hidden="true" />
+        </a>
+      </section>
+
+      {/* 2. Apple-Style 4-Card Bento KPI Grid */}
+      <section class="records-bento" aria-label="核心写作数据">
+        <div class="records-kpi records-kpi-wide spotlight-card">
+          <div class="records-kpi-head">
+            <span class="records-kpi-label">累计输出字数</span>
+            <span class="records-kpi-meta">目标：{records.bookProgress.targetLabel}</span>
+          </div>
+          <div class="records-kpi-value">{records.totalWords.toLocaleString()}<small>字</small></div>
+          <div class="records-bar-track records-bar-thin" aria-hidden="true">
+            <div class="records-bar-fill" style={`width: ${Math.max(3, records.bookProgress.percent)}%`}></div>
+          </div>
+          <p class="records-kpi-foot">
+            已完成 <strong>{records.bookProgress.percent}%</strong> · 距离{records.bookProgress.targetLabel}还差 {records.bookProgress.remainingWords.toLocaleString()} 字
+          </p>
+        </div>
+
+        <div class="records-kpi spotlight-card">
+          <span class="records-kpi-label">文章总数</span>
+          <div class="records-kpi-value">{records.totalPosts}<small>篇</small></div>
+          <p class="records-kpi-foot">篇均 {records.avgWords.toLocaleString()} 字</p>
+        </div>
+
+        <div class="records-kpi spotlight-card">
+          <span class="records-kpi-label">累计可读时长</span>
+          <div class="records-kpi-value">{records.totalReadingMinutes}<small>分钟</small></div>
+          <p class="records-kpi-foot">最长单篇 {records.longestPostWords.toLocaleString()} 字</p>
+        </div>
+
+        <div class="records-kpi spotlight-card">
+          <span class="records-kpi-label">写作足迹</span>
+          <div class="records-kpi-value">{records.activeDays}<small>天</small></div>
+          <p class="records-kpi-foot">{records.categoryCount} 分类 · {records.tagCount} 标签</p>
+        </div>
+      </section>
+
+      {/* 3. 365-Day GitHub-Style Writing Contribution Heatmap */}
+      <section class="records-card spotlight-card" aria-labelledby="heatmap-title">
+        <div class="records-section-head">
+          <div>
+            <h2 id="heatmap-title">近一年写作热力图</h2>
+            <p class="records-section-sub">每写下一篇文章，就点亮当天的记录格</p>
+          </div>
+          <div class="records-legend" aria-hidden="true">
+            <span>少</span>
+            {[0, 2, 3, 4].map((tier) => <span class="heat-cell" data-tier={tier}></span>)}
+            <span>多</span>
+          </div>
+        </div>
+        <div class="heatmap-scroll">
+          <div class="heatmap-grid" role="img" aria-label={`过去一年共活跃 ${records.activeDays} 天，发布 ${records.totalPosts} 篇文章`}>
+            {records.heatmapWeeks.map((week) => (
+              <div class="heatmap-col">
+                {week.map((cell) => (
+                  <span
+                    class="heat-cell"
+                    data-tier={cell.future ? 'future' : cell.tier}
+                    title={cell.future ? undefined : `${cell.date} · ${cell.count} 篇`}
+                  />
+                ))}
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* 4. Gamified Milestones / Achievements */}
+      <section class="records-card" aria-labelledby="milestones-title">
+        <div class="records-section-head">
+          <div>
+            <h2 id="milestones-title">创作成就</h2>
+            <p class="records-section-sub">随文章积累自动解锁，激励持续记录</p>
+          </div>
+          <span class="records-count-pill">{records.unlockedCount} / {records.milestones.length} 已解锁</span>
+        </div>
+        <div class="milestones-grid">
+          {records.milestones.map((item) => {
+            const pct = Math.min(100, Math.round((item.current / item.target) * 100));
+            return (
+              <div class={`milestone-item spotlight-card ${item.unlocked ? 'is-unlocked' : ''}`}>
+                <div class="milestone-top">
+                  <span class="milestone-icon" aria-hidden="true">
+                    <Icon name={item.icon} class="size-4.5" />
+                  </span>
+                  <div class="milestone-info">
+                    <div class="milestone-title-row">
+                      <h3>{item.title}</h3>
+                      <span class="milestone-status">{item.progressText}</span>
+                    </div>
+                    <p>{item.description}</p>
+                  </div>
+                </div>
+                <div class="records-bar-track records-bar-thin" aria-hidden="true">
+                  <div class="records-bar-fill" style={`width: ${item.unlocked ? 100 : Math.max(4, pct)}%`}></div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+    </div>
+  </TwoColumnLayout>
+</Layout>

@@ -1,0 +1,73 @@
+/* shadCN theme — Apple Pro Minimalist (Light: #F5F5F7 Porcelain / Dark: #000000 Obsidian) */
+@layer base {
+  :root {
+    /* 苹果级极净亮色：#F5F5F7 画布 + #FFFFFF 纯白浮层 + #1D1D1F 深炭墨字 */
+    --background: 240 11% 96.5%;
+    --foreground: 240 3% 12%;
+
+    --card: 0 0% 100%;
+    --card-foreground: 240 3% 12%;
+
+    --popover: 0 0% 100%;
+    --popover-foreground: 240 3% 12%;
+
+    /* 克制的 Apple System Blue 强调色 */
+    --primary: 210 100% 44%;
+    --primary-foreground: 0 0% 100%;
+
+    --secondary: 240 6% 93%;
+    --secondary-foreground: 240 3% 12%;
+
+    --muted: 240 6% 93%;
+    --muted-foreground: 240 2% 44%;
+
+    --accent: 240 6% 94%;
+    --accent-foreground: 240 3% 12%;
+
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 98%;
+
+    --border: 240 5% 88%;
+    --input: 240 5% 87%;
+    --ring: 210 100% 44%;
+
+    --badge-primary: 210 100% 42%;
+
+    --radius: 0.75rem;
+  }
+
+  .dark {
+    /* 苹果 Pro 暗黑：纯黑 #000000 画布 + #111113 卡片 + 1px 精细彩边 */
+    --background: 0 0% 0%;
+    --foreground: 240 11% 96%;
+
+    --card: 240 6% 7%;
+    --card-foreground: 240 11% 96%;
+
+    --popover: 240 6% 8%;
+    --popover-foreground: 240 11% 96%;
+
+    --primary: 209 100% 58%;
+    --primary-foreground: 0 0% 4%;
+
+    --secondary: 240 5% 12%;
+    --secondary-foreground: 240 11% 96%;
+
+    --muted: 240 5% 12%;
+    --muted-foreground: 240 3% 54%;
+
+    --accent: 240 5% 14%;
+    --accent-foreground: 240 11% 96%;
+
+    --destructive: 0 62.8% 36%;
+    --destructive-foreground: 0 0% 98%;
+
+    --border: 240 4% 16%;
+    --input: 240 4% 16%;
+    --ring: 209 100% 58%;
+
+    --badge-primary: 209 100% 58%;
+
+    --radius: 0.75rem;
+  }
+}

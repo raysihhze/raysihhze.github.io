@@ -1,0 +1,138 @@
+---
+import { Routes } from '@constants/router';
+import { siteConfig } from '@constants/site-config';
+import { getCategoryByLink, getCategoryList, getPostsByCategory, translateCategoryName } from '@lib/content';
+import { Icon } from 'astro-icon/components';
+import { getLocaleFromUrl, localizedPath, t } from '@/i18n';
+
+const locale = getLocaleFromUrl(Astro.url.pathname);
+const { categories } = await getCategoryList(locale);
+
+const ICON_MAP: Record<string, string> = {
+  note: 'ri:book-open-line',
+  engineering: 'ri:cpu-line',
+  tools: 'ri:terminal-box-line',
+  life: 'ri:quill-pen-line',
+};
+
+const categoryItems = await Promise.all(
+  (siteConfig.featuredCategories ?? []).map(async (cat) => {
+    const info = getCategoryByLink(categories, cat.link);
+    const posts = await getPostsByCategory(info?.name ?? '', locale);
+    return {
+      link: cat.link,
+      label: translateCategoryName(cat.label ?? info?.name ?? '', locale),
+      description: cat.description ?? '',
+      count: posts.length,
+      icon: ICON_MAP[cat.link] ?? 'ri:folder-3-line',
+      href: localizedPath(`${Routes.Categories}/${cat.link}`, locale),
+    };
+  }),
+);
+---
+
+<div class="grid w-full grid-cols-2 gap-3.5 md:grid-cols-1">
+  {categoryItems.map((item) =>
+    item.count > 0 ? (
+      <a href={item.href} class="bento-cat-card group motion-reveal">
+        <div class="flex items-start justify-between gap-3">
+          <div class="flex items-center gap-3 min-w-0">
+            <span class="bento-cat-icon" aria-hidden="true">
+              <Icon name={item.icon} class="size-4.5" />
+            </span>
+            <h3 class="truncate text-base font-semibold tracking-tight text-foreground transition-colors duration-200 group-hover:text-primary">
+              {item.label}
+            </h3>
+          </div>
+          <div class="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
+            <span>{t(locale, 'category.postCount', { count: item.count })}</span>
+            <Icon name="ri:arrow-right-up-line" class="bento-cat-arrow size-4 transition-transform duration-200" aria-hidden="true" />
+          </div>
+        </div>
+        {item.description && (
+          <p class="mt-2.5 line-clamp-2 text-xs leading-relaxed text-muted-foreground">{item.description}</p>
+        )}
+      </a>
+    ) : (
+      <div class="bento-cat-card bento-cat-card--empty motion-reveal" aria-disabled="true">
+        <div class="flex items-start justify-between gap-3">
+          <div class="flex items-center gap-3 min-w-0">
+            <span class="bento-cat-icon" aria-hidden="true">
+              <Icon name={item.icon} class="size-4.5" />
+            </span>
+            <h3 class="truncate text-base font-semibold tracking-tight text-foreground/80">
+              {item.label}
+            </h3>
+          </div>
+          <span class="shrink-0 text-xs text-muted-foreground/75 tabular-nums">
+            {t(locale, 'category.postCount', { count: 0 })}
+          </span>
+        </div>
+        {item.description && (
+          <p class="mt-2.5 line-clamp-2 text-xs leading-relaxed text-muted-foreground/80">{item.description}</p>
+        )}
+      </div>
+    ),
+  )}
+</div>
+
+<style>
+  .bento-cat-card {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    min-height: 6.5rem;
+    padding: 1.125rem 1.25rem;
+    border-radius: 0.75rem;
+    border: 1px solid transparent;
+    background:
+      linear-gradient(hsl(var(--card)), hsl(var(--card))) padding-box,
+      var(--prism-border-subtle) border-box;
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.03);
+    transition:
+      transform 220ms var(--ease-out-quart),
+      box-shadow 220ms var(--ease-out-quart);
+  }
+
+  .bento-cat-card--empty {
+    cursor: default;
+  }
+
+  .bento-cat-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.125rem;
+    height: 2.125rem;
+    flex-shrink: 0;
+    border-radius: 0.5rem;
+    background: hsl(var(--secondary));
+    color: hsl(var(--foreground) / 0.85);
+    transition:
+      color 200ms var(--ease-out-quart),
+      background-color 200ms var(--ease-out-quart);
+  }
+
+  @media (hover: hover) {
+    a.bento-cat-card:hover {
+      transform: translateY(-2px);
+      background:
+        linear-gradient(hsl(var(--card)), hsl(var(--card))) padding-box,
+        var(--prism-border) border-box;
+      box-shadow: 0 10px 24px -14px rgb(99 102 241 / 0.2);
+    }
+
+    :global(.dark) a.bento-cat-card:hover {
+      box-shadow: 0 12px 26px -14px rgb(56 189 248 / 0.16);
+    }
+
+    a.bento-cat-card:hover .bento-cat-icon {
+      color: hsl(var(--primary));
+    }
+
+    a.bento-cat-card:hover .bento-cat-arrow {
+      transform: translate(2px, -2px);
+      color: hsl(var(--primary));
+    }
+  }
+</style>

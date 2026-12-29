@@ -1,0 +1,435 @@
+/* Writing Records Dashboard + Firefly-inspired Timeline (/archives) */
+
+.writing-records {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+/* Top archive switcher (写作记录 <-> 文章时间轴) */
+.archive-view-switch {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.25rem;
+  border-radius: 0.75rem;
+  background: hsl(var(--secondary) / 0.7);
+}
+
+.archive-switch-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.4rem 0.9rem;
+  border-radius: 0.5625rem;
+  border: 1px solid transparent;
+  color: hsl(var(--muted-foreground));
+  font-size: 0.8125rem;
+  font-weight: 500;
+  transition:
+    color 180ms var(--ease-out-quart),
+    background-color 180ms var(--ease-out-quart),
+    transform 180ms var(--ease-out-quart);
+}
+
+.archive-switch-pill:hover:not(.is-active) {
+  color: hsl(var(--foreground));
+}
+
+.archive-switch-pill.is-active {
+  background:
+    linear-gradient(hsl(var(--card)), hsl(var(--card))) padding-box,
+    var(--prism-border) border-box;
+  color: hsl(var(--foreground));
+  font-weight: 600;
+  box-shadow: 0 2px 10px -4px rgb(99 102 241 / 0.24);
+}
+
+/* 1. Status & Level Banner */
+.records-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.25rem;
+  padding: 1.25rem 1.5rem;
+  border-radius: 0.875rem;
+  border: 1px solid transparent;
+  background:
+    linear-gradient(hsl(var(--card)), hsl(var(--card))) padding-box,
+    var(--prism-border-subtle) border-box;
+}
+
+.records-banner-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.records-level-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.625rem;
+}
+
+.records-level-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.1875rem 0.625rem;
+  border-radius: 9999px;
+  background: hsl(var(--secondary));
+  color: hsl(var(--foreground));
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.records-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: hsl(var(--primary));
+}
+
+.records-status-text {
+  font-size: 0.8125rem;
+  color: hsl(var(--muted-foreground));
+}
+
+.records-level-sub {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: hsl(var(--foreground) / 0.82);
+}
+
+.records-cta {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.55rem 1rem;
+  border-radius: 0.625rem;
+  border: 1px solid transparent;
+  background:
+    linear-gradient(hsl(var(--card)), hsl(var(--card))) padding-box,
+    var(--prism-border) border-box;
+  color: hsl(var(--foreground));
+  font-size: 0.8125rem;
+  font-weight: 600;
+  transition:
+    transform 180ms var(--ease-out-quart),
+    box-shadow 180ms var(--ease-out-quart);
+}
+
+@media (hover: hover) {
+  .records-cta:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 8px 20px -10px rgb(99 102 241 / 0.3);
+  }
+}
+
+/* Progress bars */
+.records-bar-track {
+  width: 100%;
+  height: 6px;
+  border-radius: 9999px;
+  background: hsl(var(--secondary));
+  overflow: hidden;
+}
+
+.records-bar-thin {
+  height: 4px;
+}
+
+.records-bar-fill {
+  height: 100%;
+  border-radius: 9999px;
+  background: var(--prism-border);
+}
+
+/* 2. Bento KPI Grid */
+.records-bento {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.875rem;
+}
+
+.records-kpi {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 1.125rem 1.25rem;
+  border-radius: 0.875rem;
+  border: 1px solid transparent;
+  background:
+    linear-gradient(hsl(var(--card)), hsl(var(--card))) padding-box,
+    var(--prism-border-subtle) border-box;
+}
+
+.records-kpi-wide {
+  grid-column: span 3;
+}
+
+.records-kpi-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.records-kpi-label {
+  font-size: 0.75rem;
+  color: hsl(var(--muted-foreground));
+  font-weight: 500;
+}
+
+.records-kpi-meta {
+  font-size: 0.75rem;
+  color: hsl(var(--primary));
+  font-weight: 500;
+}
+
+.records-kpi-value {
+  display: flex;
+  align-items: baseline;
+  gap: 0.25rem;
+  font-size: 1.75rem;
+  font-weight: 700;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  color: hsl(var(--foreground));
+}
+
+.records-kpi-value small {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: hsl(var(--muted-foreground));
+}
+
+.records-kpi-foot {
+  margin: 0;
+  font-size: 0.75rem;
+  color: hsl(var(--muted-foreground));
+  font-variant-numeric: tabular-nums;
+}
+
+/* 3. Section Card & 365-Day Heatmap */
+.records-card {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 1.25rem 1.375rem;
+  border-radius: 0.875rem;
+  border: 1px solid transparent;
+  background:
+    linear-gradient(hsl(var(--card)), hsl(var(--card))) padding-box,
+    var(--prism-border-subtle) border-box;
+}
+
+.records-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.records-section-head h2 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  color: hsl(var(--foreground));
+}
+
+.records-section-sub {
+  margin: 0.15rem 0 0;
+  font-size: 0.75rem;
+  color: hsl(var(--muted-foreground));
+}
+
+.records-count-pill {
+  padding: 0.2rem 0.65rem;
+  border-radius: 9999px;
+  background: hsl(var(--secondary));
+  color: hsl(var(--foreground) / 0.85);
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.records-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.6875rem;
+  color: hsl(var(--muted-foreground));
+}
+
+.heatmap-scroll {
+  overflow-x: auto;
+  padding-bottom: 0.25rem;
+}
+
+.heatmap-grid {
+  display: grid;
+  grid-template-columns: repeat(52, minmax(10px, 1fr));
+  gap: 3px;
+  min-width: 640px;
+}
+
+.heatmap-col {
+  display: grid;
+  grid-template-rows: repeat(7, 1fr);
+  gap: 3px;
+}
+
+.heat-cell {
+  display: block;
+  width: 100%;
+  min-width: 10px;
+  aspect-ratio: 1;
+  border-radius: 2.5px;
+  background: hsl(var(--secondary));
+}
+
+.records-legend .heat-cell {
+  width: 10px;
+  height: 10px;
+}
+
+.heat-cell[data-tier="future"] {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px hsl(var(--border) / 0.7);
+  opacity: 0.45;
+}
+
+.heat-cell[data-tier="2"] {
+  background: hsl(var(--primary) / 0.55);
+}
+
+.heat-cell[data-tier="3"] {
+  background: hsl(var(--primary) / 0.8);
+}
+
+.heat-cell[data-tier="4"] {
+  background: hsl(var(--primary));
+  box-shadow: 0 0 8px hsl(var(--primary) / 0.45);
+}
+
+/* 4. Gamified Achievements Grid */
+.milestones-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.milestone-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  padding: 0.9rem 1rem;
+  border-radius: 0.75rem;
+  border: 1px solid hsl(var(--border) / 0.8);
+  background: hsl(var(--background) / 0.5);
+  opacity: 0.72;
+  transition:
+    opacity 200ms ease,
+    transform 200ms var(--ease-out-quart);
+}
+
+.milestone-item.is-unlocked {
+  opacity: 1;
+  border: 1px solid transparent;
+  background:
+    linear-gradient(hsl(var(--card)), hsl(var(--card))) padding-box,
+    var(--prism-border-subtle) border-box;
+}
+
+.milestone-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.milestone-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  flex-shrink: 0;
+  border-radius: 0.5rem;
+  background: hsl(var(--secondary));
+  color: hsl(var(--muted-foreground));
+}
+
+.milestone-item.is-unlocked .milestone-icon {
+  color: hsl(var(--primary));
+}
+
+.milestone-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.milestone-title-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.milestone-title-row h3 {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: hsl(var(--foreground));
+}
+
+.milestone-status {
+  flex-shrink: 0;
+  font-size: 0.6875rem;
+  font-variant-numeric: tabular-nums;
+  color: hsl(var(--muted-foreground));
+}
+
+.milestone-item.is-unlocked .milestone-status {
+  color: hsl(var(--primary));
+  font-weight: 600;
+}
+
+.milestone-info p {
+  margin: 0.2rem 0 0;
+  font-size: 0.75rem;
+  color: hsl(var(--muted-foreground));
+  line-height: 1.45;
+}
+
+/* 5. Clean Chronological Timeline */
+.records-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding-top: 0.5rem;
+}
+
+@media (width <= 767px) {
+  .records-banner {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .records-bento {
+    grid-template-columns: 1fr;
+  }
+
+  .records-kpi-wide {
+    grid-column: span 1;
+  }
+
+  .milestones-grid {
+    grid-template-columns: 1fr;
+  }
+}

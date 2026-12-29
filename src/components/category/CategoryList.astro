@@ -1,0 +1,69 @@
+---
+import PageIntro from '@components/common/PageIntro.astro';
+import { buildCategoryPath, type Category, translateCategoryName } from '@lib/content';
+import { postsInCategoryPath } from '@lib/content/index-categories';
+import { Icon } from 'astro-icon/components';
+import type { BlogPost } from 'types/blog';
+import { localizedPath, t } from '@/i18n';
+
+interface Props {
+  categories: Category[];
+  posts: BlogPost[];
+  totalCount: number;
+  locale: string;
+}
+const { categories, posts, totalCount, locale } = Astro.props;
+const catalogPosts = posts.filter(({ data }) => data.catalog);
+const count = (path: string[]) => postsInCategoryPath(catalogPosts, path).length;
+const href = (path: string[]) => localizedPath(buildCategoryPath(path), locale);
+const name = (category: Category) => translateCategoryName(category.name, locale);
+
+const CATEGORY_ICON_MAP: Record<string, string> = {
+  笔记: 'ri:book-open-line',
+  工具: 'ri:terminal-box-line',
+  工程: 'ri:cpu-line',
+  随笔: 'ri:quill-pen-line',
+};
+const iconFor = (categoryName: string) => CATEGORY_ICON_MAP[categoryName] ?? 'ri:folder-3-line';
+---
+<div class="index-surface shadow-box">
+  <PageIntro stats={[{ value: totalCount, label: t(locale, 'index.categories') }, { value: posts.length, label: t(locale, 'index.posts') }]} />
+  <ol class="category-toc">
+    {categories.map((category) => (
+      <li class="category-toc-card motion-reveal">
+        <a class="category-toc-head" href={href([category.name])}>
+          <span class="category-toc-icon" aria-hidden="true">
+            <Icon name={iconFor(category.name)} class="size-4.5" />
+          </span>
+          <span class="category-toc-name">{name(category)}</span>
+          <span class="category-toc-meta">
+            <span class="category-toc-count">{t(locale, 'category.postCount', { count: count([category.name]) })}</span>
+            <Icon name="ri:arrow-right-up-line" class="category-toc-arrow size-4" aria-hidden="true" />
+          </span>
+        </a>
+        {category.children?.length ? (
+          <ul class="category-toc-children">
+            {category.children.map((child) => (
+              <li>
+                <a href={href([category.name, child.name])}>
+                  <span>{name(child)}</span>
+                  <sup>{count([category.name, child.name])}</sup>
+                </a>
+                {child.children?.length ? (
+                  <span class="category-toc-grand">
+                    {child.children.map((grandchild) => (
+                      <a href={href([category.name, child.name, grandchild.name])}>
+                        <span>{name(grandchild)}</span>
+                        <sup>{count([category.name, child.name, grandchild.name])}</sup>
+                      </a>
+                    ))}
+                  </span>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </li>
+    ))}
+  </ol>
+</div>

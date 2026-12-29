@@ -1,0 +1,78 @@
+---
+import PostYears from '@components/common/PostYears.astro';
+import HomeSider from '@components/layout/HomeSider.astro';
+import Cover from '@components/ui/cover/Cover.astro';
+import { Layout, TwoColumnLayout } from '@layouts/index';
+import { siteConfig } from '@lib/config/site';
+import { getSortedPosts } from '@lib/content';
+import { colophonMarkIds } from '@lib/content/colophon';
+import { colophonFilterChips } from '@lib/content/colophon-view';
+import { getColophonConfig, getPostColophon } from '@lib/content/post-colophon';
+import { Icon } from 'astro-icon/components';
+import type { BlogPost } from 'types/blog';
+import { defaultLocale, localizedPath, t } from '@/i18n';
+
+interface Props {
+  locale?: string;
+}
+
+const { locale = defaultLocale } = Astro.props;
+const posts = await getSortedPosts(locale);
+
+const markIds = new Map<BlogPost, string[]>(posts.map((post) => [post, colophonMarkIds(getPostColophon(post, locale))]));
+const markChips = colophonFilterChips(getColophonConfig(locale).marks, [...markIds.values()]);
+const marksOf = markChips.length ? (post: BlogPost) => markIds.get(post) ?? [] : undefined;
+---
+
+<Layout
+  articleTools={false}
+  locale={locale}
+  title={`${t(locale, 'archives.title')} | ${siteConfig.title}`}
+  description="按年份归档的全部文章时间轴与落款筛选。"
+>
+  <TwoColumnLayout showPostFooter={false}>
+    <Cover compact slot="cover" title={t(locale, 'archives.title')} />
+    <HomeSider slot="sider" />
+    <div class="index-surface shadow-box writing-records" data-archive data-colophon-filter-root>
+      <nav class="archive-view-switch" aria-label="归档视图切换">
+        <a href={localizedPath('/records', locale)} class="archive-switch-pill">
+          <Icon name="ri:bar-chart-grouped-line" class="size-4" aria-hidden="true" />
+          <span>写作记录</span>
+        </a>
+        <a href={localizedPath('/archives', locale)} class="archive-switch-pill is-active" aria-current="page">
+          <Icon name="ri:history-line" class="size-4" aria-hidden="true" />
+          <span>文章时间轴</span>
+        </a>
+      </nav>
+
+      <section class="records-timeline">
+        <div class="records-section-head">
+          <div>
+            <h2>文章时间轴</h2>
+            <p class="records-section-sub">共归档 {posts.length} 篇文章，按发布年份倒序排列</p>
+          </div>
+          {markChips.length > 0 && (
+            <div class="index-tabs index-tabs-quiet colophon-filter" role="group" aria-label={t(locale, 'colophon.filter')}>
+              <button type="button" data-colophon-filter="" aria-pressed="true">{t(locale, 'tag.all')}<sup>{posts.length}</sup></button>
+              {markChips.map((chip) => (
+                <button type="button" data-colophon-filter={chip.id} aria-pressed="false">
+                  <Icon name={chip.icon} aria-hidden="true" />
+                  {chip.label}
+                  <sup>{chip.count}</sup>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+        <PostYears posts={posts} locale={locale} anchors marksOf={marksOf} />
+      </section>
+    </div>
+  </TwoColumnLayout>
+</Layout>
+
+<script>
+  import { setupArchiveNavigation } from '@lib/archive-navigation';
+  import { setupColophonFilter } from '@lib/colophon-filter';
+  setupArchiveNavigation();
+  setupColophonFilter();
+</script>

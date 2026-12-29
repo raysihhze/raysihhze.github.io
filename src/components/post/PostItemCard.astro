@@ -1,0 +1,248 @@
+---
+import ResponsiveImage from '@components/common/ResponsiveImage.astro';
+import { Badge } from '@components/ui/badge';
+import { Routes } from '@constants/router';
+import { createArticleStatsConfig } from '@constants/site-config';
+import { buildCategoryPath, buildTagPath, getCategoryArr, translateCategoryName } from '@lib/content';
+import { displayDate } from '@lib/date';
+import { getLqipProps } from '@lib/lqip';
+import { postTitleMorphName } from '@lib/morph-transitions';
+import { routeBuilder } from '@lib/route';
+import { cn } from '@lib/utils';
+import { Icon } from 'astro-icon/components';
+import UmamiPVSpan from '@/components/umami/UmamiPVSpan';
+import { defaultLocale, getLocaleFromUrl, getLocaleLabel, localizedPath, t } from '@/i18n';
+import type { PostCardData } from '@/types/blog';
+
+export interface PostItemCardProps {
+  data: PostCardData;
+  leftClip?: boolean;
+  randomCover: string;
+  isUniformPosition?: boolean;
+}
+
+const { data, leftClip = true } = Astro.props as PostItemCardProps;
+
+const { cover, date, categories, title, draft, description, slug, link, tags, wordCount, readingTime, postLocale, cardMarks } =
+  data ?? {};
+
+const locale = getLocaleFromUrl(Astro.url.pathname);
+const hasExplicitCover = Boolean(cover);
+const href = localizedPath(routeBuilder(Routes.Post, { slug, link, title }), locale);
+const isDraft = import.meta.env.DEV && draft === true;
+const isFallback = postLocale != null && locale !== defaultLocale && postLocale !== locale;
+
+const categoryArr = getCategoryArr(categories?.[0]);
+const categoryLink = localizedPath(buildCategoryPath(categoryArr), locale);
+const categoryStr = categoryArr?.length ? translateCategoryName(categoryArr[categoryArr.length - 1], locale) : '';
+
+const postDescription = description ?? '';
+const lqipProps = cover ? getLqipProps(cover) : undefined;
+const pageStatsConfig = createArticleStatsConfig(href);
+const titleMorph = postTitleMorphName(slug);
+---
+
+<article
+  class={cn(
+    'group text-card-foreground relative flex rounded-xl bg-card md:flex-col',
+    'post-item-card motion-reveal',
+    hasExplicitCover ? 'overflow-hidden' : 'flex-col',
+  )}
+>
+  {hasExplicitCover && cover && lqipProps && (
+    <a
+      href={href}
+      tabindex="-1"
+      aria-hidden="true"
+      style={lqipProps.style}
+      class={cn(
+        'post-item-cover md:clip-path-none relative h-48 max-h-48 w-[42%] shrink-0 overflow-hidden md:w-full',
+        leftClip ? 'order-1' : 'order-2',
+        'md:order-0',
+        lqipProps.class,
+      )}
+    >
+      <ResponsiveImage
+        src={cover}
+        maxWidth={800}
+        sizes="(max-width: 767px) calc(100vw - 48px), 360px"
+        loading="lazy"
+        decoding="async"
+        alt=""
+        class="h-full w-full cursor-pointer object-cover"
+      />
+    </a>
+  )}
+
+  <div
+    class={cn(
+      'flex min-w-0 flex-1 flex-col justify-between gap-3',
+      hasExplicitCover ? 'p-5 md:p-4' : 'px-6 py-5 md:px-5 md:py-4',
+      hasExplicitCover && (leftClip ? 'order-2' : 'order-1'),
+      'md:order-0',
+    )}
+  >
+    <div class="flex flex-col gap-2.5">
+      {/* Top quiet metadata bar */}
+      <div class="text-muted-foreground flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs">
+        <div class="flex items-center gap-2.5">
+          {categoryStr && (
+            <a
+              href={categoryLink}
+              class="inline-flex items-center gap-1.5 font-medium text-foreground/80 transition-colors duration-200 hover:text-primary"
+            >
+              <span class="size-1.5 rounded-full bg-primary" aria-hidden="true" />
+              {categoryStr}
+            </a>
+          )}
+          {date && (
+            <time class="tabular-nums">{displayDate.date(date)}</time>
+          )}
+          {cardMarks?.length ? (
+            <span class="inline-flex items-center gap-1 opacity-75">
+              {cardMarks.map((mark) => (
+                <span class="inline-flex" role="img" title={mark.label} aria-label={mark.label}>
+                  <Icon name={mark.icon} class="size-3.5" aria-hidden="true" />
+                </span>
+              ))}
+            </span>
+          ) : null}
+        </div>
+
+        <div class="flex items-center gap-3 tabular-nums">
+          <span>{t(locale, 'post.wordCount', { count: wordCount })}</span>
+          <span class="md:hidden">{readingTime}</span>
+          {pageStatsConfig && (
+            <span class="inline-flex items-center gap-1">
+              <Icon name="ri:eye-line" class="size-3.5" />
+              <UmamiPVSpan client:visible statsConfig={pageStatsConfig} />
+            </span>
+          )}
+        </div>
+      </div>
+
+      {/* Crisp high-contrast heading */}
+      <div class="flex items-center gap-2">
+        <a href={href} class="min-w-0 flex-1 outline-none">
+          <h2
+            class="text-foreground group-hover:text-primary line-clamp-1 text-lg font-bold tracking-tight transition-colors duration-200"
+            transition:name={titleMorph}
+            transition:animate="initial"
+            data-morph={titleMorph}
+          >
+            {title}
+          </h2>
+        </a>
+        {isDraft && (
+          <Badge className="shrink-0 gap-1 border border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400">
+            <Icon name="fa6-solid:file-pen" class="size-3" />
+            {t(locale, 'post.draft')}
+          </Badge>
+        )}
+        {isFallback && (
+          <Badge className="shrink-0 gap-1 border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400">
+            <Icon name="ri:translate-2" class="size-3" />
+            {getLocaleLabel(postLocale ?? defaultLocale)}
+          </Badge>
+        )}
+      </div>
+
+      {/* Concise 2-line excerpt */}
+      {postDescription && (
+        <p class="text-muted-foreground line-clamp-2 text-sm leading-relaxed">{postDescription}</p>
+      )}
+    </div>
+
+    {/* Bottom row: quiet tags + understated arrow CTA */}
+    <div class="flex items-center justify-between gap-4 pt-1">
+      <div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+        {tags?.slice(0, 4).map((tag: string) => (
+          <a
+            href={localizedPath(buildTagPath(tag), locale)}
+            class="text-muted-foreground hover:text-primary text-xs transition-colors duration-200"
+          >
+            #{tag}
+          </a>
+        ))}
+      </div>
+      <a
+        href={href}
+        class="post-read-link inline-flex shrink-0 items-center gap-1 text-xs font-medium text-foreground/75 transition-colors duration-200 group-hover:text-primary"
+      >
+        <span>{t(locale, 'post.readMore')}</span>
+        <Icon name="ri:arrow-right-line" class="post-read-arrow size-3.5 transition-transform duration-200" aria-hidden="true" />
+      </a>
+    </div>
+  </div>
+</article>
+
+<style>
+  .post-item-card {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 168px;
+    border: 1px solid transparent;
+    background:
+      linear-gradient(hsl(var(--card)), hsl(var(--card))) padding-box,
+      var(--prism-border-subtle) border-box;
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.03), 0 6px 18px -12px rgb(0 0 0 / 0.08);
+    transition:
+      transform 220ms var(--ease-out-quart),
+      box-shadow 220ms var(--ease-out-quart);
+  }
+
+  .post-item-card:has(a:focus-visible) {
+    outline: 2px solid hsl(var(--primary));
+    outline-offset: 2px;
+  }
+
+  .post-item-cover img {
+    transition: scale 600ms var(--ease-out-expo);
+  }
+
+  :global(.dark) .post-item-card {
+    border: 1px solid transparent;
+    background:
+      linear-gradient(hsl(var(--card)), hsl(var(--card))) padding-box,
+      var(--prism-border-subtle) border-box;
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.4);
+  }
+
+  @media (hover: hover) {
+    .post-item-card:hover {
+      transform: translateY(-2px);
+      background:
+        linear-gradient(hsl(var(--card)), hsl(var(--card))) padding-box,
+        var(--prism-border) border-box;
+      box-shadow:
+        0 10px 26px -14px rgb(99 102 241 / 0.18),
+        0 2px 8px -4px rgb(0 0 0 / 0.06);
+    }
+
+    :global(.dark) .post-item-card:hover {
+      background:
+        linear-gradient(hsl(var(--card)), hsl(var(--card))) padding-box,
+        var(--prism-border) border-box;
+      box-shadow:
+        0 12px 28px -14px rgb(56 189 248 / 0.16),
+        0 2px 10px -4px rgb(0 0 0 / 0.75);
+    }
+
+    .post-item-card:hover .post-item-cover img {
+      scale: 1.04;
+    }
+
+    .post-item-card:hover .post-read-arrow {
+      transform: translateX(3px);
+    }
+  }
+
+  :global(html.motion-off) .post-item-card:hover {
+    transform: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .post-item-card:hover {
+      transform: none;
+    }
+  }
+</style>

@@ -1,0 +1,265 @@
+/* Ci borderless inline indicator, liquid phrase-wave SSE reveal, and SummaryPanel baton-pass */
+
+@property --luna-x {
+  syntax: "<percentage>";
+  initial-value: 135%;
+  inherits: false;
+}
+
+/* Prevent pre-hydration flash before Ci thinking phase begins */
+article[data-ci-streaming="pending"] .custom-content {
+  opacity: 0;
+  visibility: hidden;
+}
+
+/* Reserve comfortable height during stream & keep footer seal/pagination hidden until complete */
+article[data-ci-streaming] {
+  min-height: 48vh;
+}
+
+article[data-ci-streaming] ~ * {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* Higher specificity beats late-loaded /katex/katex.min.css (.katex-display { display: block }) */
+article[data-ci-streaming] .custom-content .ci-stream-hidden {
+  display: none;
+}
+
+/* Prevent dynamically-wrapped Mermaid/code/infographic containers from leaving an empty 2px line while hidden */
+article[data-ci-streaming] :is(.mermaid-wrapper, .code-block-wrapper, .infographic-wrapper):has(.ci-stream-hidden) {
+  display: none;
+}
+
+/* ── Baton-pass stage for SummaryPanel ("你方唱罢我登场") ───────────────────── */
+.ci-summary-stage {
+  display: grid;
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+  transition:
+    grid-template-rows 420ms var(--ease-out-expo),
+    opacity 360ms var(--ease-out-quart),
+    transform 420ms var(--ease-out-expo),
+    margin 420ms var(--ease-out-expo);
+}
+
+.ci-summary-stage-inner {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.ci-summary-stage[data-stage="waiting"] {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transform: translate3d(0, -6px, 0);
+  pointer-events: none;
+  margin-top: 0;
+  margin-bottom: 0;
+}
+
+.ci-summary-stage[data-stage="entered"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+/* ── Borderless, quiet inline Ci status row (Apple / OpenAI minimal) ───────── */
+.ci-stream-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.3rem 0.1rem;
+  margin-top: 0.15rem;
+  margin-bottom: 0.1rem;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  font-size: 0.8125rem;
+  transition:
+    opacity 280ms var(--ease-out-quart),
+    padding 280ms var(--ease-out-expo);
+}
+
+.ci-stream-bar[data-state="done"] {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.ci-stream-bar[data-state="idle"] {
+  justify-content: flex-end;
+  padding: 0.05rem 0;
+  margin: 0;
+}
+
+.ci-stream-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.ci-stream-bar[data-state="idle"] .ci-stream-left {
+  display: none;
+}
+
+@keyframes ci-dot-breathe {
+  0%,
+  100% {
+    opacity: 0.34;
+    transform: scale(0.86);
+  }
+  50% {
+    opacity: 0.92;
+    transform: scale(1.08);
+  }
+}
+
+.ci-stream-orb {
+  display: inline-block;
+  width: 0.42rem;
+  height: 0.42rem;
+  flex-shrink: 0;
+  border-radius: 9999px;
+  background: hsl(var(--foreground) / 0.65);
+  animation: ci-dot-breathe 1.7s ease-in-out infinite;
+}
+
+.ci-stream-bar[data-state="done"] .ci-stream-orb {
+  animation: none;
+  opacity: 0.35;
+}
+
+@keyframes ci-text-sweep {
+  0% {
+    background-position: 180% 50%;
+  }
+  100% {
+    background-position: -80% 50%;
+  }
+}
+
+.ci-stream-status {
+  font-weight: 500;
+  letter-spacing: 0.015em;
+  color: hsl(var(--muted-foreground));
+}
+
+.ci-stream-bar[data-state="thinking"] .ci-stream-status,
+.ci-stream-bar[data-state="streaming"] .ci-stream-status {
+  background: linear-gradient(
+    90deg,
+    hsl(var(--muted-foreground) / 0.55) 0%,
+    hsl(var(--foreground) / 0.92) 50%,
+    hsl(var(--muted-foreground) / 0.55) 100%
+  );
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: ci-text-sweep 1.85s ease-in-out infinite;
+}
+
+.ci-stream-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex-shrink: 0;
+}
+
+.ci-stream-btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.12rem 0.2rem;
+  border: none;
+  border-radius: 0.375rem;
+  background: transparent;
+  color: hsl(var(--muted-foreground) / 0.62);
+  font-size: 0.74rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: color 180ms var(--ease-out-quart);
+}
+
+.ci-stream-btn:hover {
+  color: hsl(var(--foreground));
+}
+
+.ci-stream-bar[data-state="idle"] [data-ci-skip],
+.ci-stream-bar[data-state="done"] [data-ci-skip],
+.ci-stream-bar[data-state="thinking"] [data-ci-replay],
+.ci-stream-bar[data-state="streaming"] [data-ci-replay] {
+  display: none;
+}
+
+/* ── Liquid Phrase-Wave Ink Diffusion (pure GPU opacity, zero blur, zero jump) ── */
+.ci-tok {
+  opacity: 0;
+  transition: opacity 380ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.ci-tok.is-in {
+  opacity: 1;
+}
+
+@keyframes ci-container-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.ci-container-enter {
+  animation: ci-container-fade 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* ── Heading Left-to-Right Soft Feathered Sweep (preserves TOC textContent) ─── */
+@keyframes ci-heading-luna {
+  0% {
+    --luna-x: 0%;
+    opacity: 0.2;
+  }
+  100% {
+    --luna-x: 135%;
+    opacity: 1;
+  }
+}
+
+.ci-heading-sweep {
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(var(--luna-x) - 32%), transparent var(--luna-x));
+  mask-image: linear-gradient(90deg, #000 calc(var(--luna-x) - 32%), transparent var(--luna-x));
+  animation: ci-heading-luna 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* ── Atomic Rich Blocks (code/Mermaid/KaTeX): CSS transition only, never overrides prism-flow ── */
+.ci-atomic-transition {
+  transition:
+    opacity 360ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 360ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ci-atomic-wait {
+  opacity: 0;
+  transform: translate3d(0, 6px, 0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ci-stream-orb,
+  .ci-stream-status,
+  .ci-container-enter,
+  .ci-heading-sweep {
+    animation: none;
+    mask-image: none;
+    -webkit-mask-image: none;
+  }
+  .ci-tok,
+  .ci-atomic-transition,
+  .ci-summary-stage {
+    transition: none;
+  }
+}

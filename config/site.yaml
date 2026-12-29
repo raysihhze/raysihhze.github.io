@@ -1,0 +1,274 @@
+# yaml-language-server: $schema=https://json-schema.org/draft-07/schema
+# =============================================================================
+# Site Configuration — Chifan's Blog
+# =============================================================================
+
+site:
+  title: Chifan's Blog
+  alternate: CHIFAN
+  subtitle: Code, Systems & Notes
+  name: raysihhze
+  description: 个人技术博客 · 记录编程、系统与工程实践
+  avatar: /img/avatar.webp
+  showLogo: false
+  author: raysihhze
+  url: https://raysihhze.github.io
+  defaultOgImage: /img/avatar.webp
+  startYear: 2026
+  timezone: Asia/Shanghai
+  keywords:
+    - Chifan's Blog
+    - 技术博客
+    - 编程笔记
+    - Astro
+
+# 单语言中文模式（跳过多余的多语言路由构建，界面更清爽）
+i18n:
+  defaultLocale: zh
+  locales:
+    - code: zh
+      label: 中文
+
+categoryMap:
+  笔记: note
+  工程: engineering
+  工具: tools
+  随笔: life
+  前端: front-end
+  后端: back-end
+  算法: algorithm
+
+featuredCategories:
+  - link: note
+    label: 技术笔记
+    image: /img/cover/solid-ocean.webp
+    description: 编程基础、源码阅读与学习记录
+  - link: engineering
+    label: 工程实践
+    image: /img/cover/solid-obsidian.webp
+    description: 项目搭建、架构设计与踩坑复盘
+  - link: tools
+    label: 效率工具
+    image: /img/cover/solid-amber.webp
+    description: 开发环境、终端配置与工作流
+  - link: life
+    label: 随笔记录
+    image: /img/cover/solid-navy.webp
+    description: 阶段复盘与日常思考
+
+featuredSeries:
+  - slug: weekly
+    categoryName: 随笔
+    label: 系列
+    fullName: 技术周记
+    description: 定期技术总结
+    cover: /img/site_header_1920.webp
+    enabled: false
+    icon: ri:newspaper-line
+
+social:
+  github:
+    url: https://github.com/raysihhze
+    icon: ri:github-fill
+    color: '#18181b'
+  email:
+    url: mailto:mr.soosoor@outlook.com
+    icon: ri:mail-line
+    color: '#4f46e5'
+  rss:
+    url: /rss.xml
+    icon: ri:rss-line
+    color: '#0ea5e9'
+
+friends:
+  groups:
+    - id: tech
+      title: 技术博客
+      description: 值得长期阅读的开发者站点。
+  intro:
+    title: 友情链接
+    subtitle: 欢迎交流与互换友链
+    applyTitle: 申请友链
+    applyDesc: 欢迎通过 GitHub 或评论区按如下格式留言
+    exampleYaml: |
+      - site: Chifan's Blog
+        url: https://raysihhze.github.io/
+        owner: raysihhze
+        desc: 个人技术博客 · 记录编程、系统与工程实践
+        image: https://raysihhze.github.io/img/avatar.webp
+        color: "#2563eb"
+  data: []
+
+announcements: []
+
+# 默认封面图池（文章未指定 cover 时自动从中选取，全套干净硬朗风格）
+defaultCoverList:
+  - /img/cover/solid-ocean.webp
+  - /img/cover/solid-obsidian.webp
+  - /img/cover/solid-amber.webp
+  - /img/cover/solid-navy.webp
+
+content:
+  addBlankTarget: true
+  smoothScroll: true
+  addHeadingLevel: true
+  enhanceCodeBlock: true
+  enableCodeCopy: true
+  enableCodeFullscreen: true
+  enableLinkEmbed: true
+  enableCodePenEmbed: true
+  enableTweetEmbed: true
+  enableOGPreview: true
+  previewCacheTime: 30
+  lazyLoadEmbeds: true
+  postCardImagePosition: alternating
+  enableShokaContainers: true
+  enableShokaAttrs: true
+  enableShokaEffects: true
+  enableShokaSpoiler: true
+  enableShokaRuby: true
+  enableShokaHexoTags: true
+  enableMath: true
+  enableCodeMeta: true
+  enableQuiz: true
+  enableEncryptedBlock: true
+
+# 120Hz 灵动动效：关闭漫天飘雪樱花，开启 lively 弹簧手感与点击棱镜花瓣反馈
+motion:
+  level: lively
+  heroPetals: false
+  clickBurst: true
+
+moments:
+  enabled: false
+  path: moments
+  title: 动态
+  description: 短记录
+
+# 保留在线写作室与本地 CMS 能力
+editor:
+  enabled: true
+
+colophon:
+  enabled: true
+  defaults: [handwritten]
+  groups:
+    authorship:
+      label: 执笔
+      exclusive: true
+      placement: [meta, seal, card]
+    notice:
+      label: 阅读提示
+      placement: [meta, banner]
+  marks:
+    handwritten:
+      group: authorship
+      icon: ri:quill-pen-line
+      label: 手写
+      description: 本文由作者本人编写。
+    ai-cowrite:
+      group: authorship
+      icon: ri:sparkling-2-line
+      label: 人机协作
+      description: 作者主笔，借助 AI 辅助梳理或校对。
+    ai-lead:
+      group: authorship
+      icon: ri:sparkling-2-fill
+      label: AI 辅助起草
+      description: 正文包含 AI 起草并由作者审核修订的内容。
+    outdated:
+      group: notice
+      icon: ri:hourglass-line
+      label: 可能已过时
+      description: 写得较早，文中的工具版本或做法可能已更新。
+      tone: warn
+
+postActions:
+  copyMarkdown: true
+  downloadMarkdown: true
+  openInEditor: everyone
+
+navigation:
+  - name: 首页
+    nameKey: nav.home
+    path: /
+    icon: ri:home-5-line
+  - name: 归档
+    icon: ri:archive-drawer-line
+    children:
+      - name: 写作记录
+        path: /records
+        icon: ri:bar-chart-grouped-line
+      - name: 文章时间轴
+        nameKey: nav.archives
+        path: /archives
+        icon: ri:history-line
+  - name: 文章
+    nameKey: nav.posts
+    icon: ri:article-line
+    children:
+      - name: 分类
+        nameKey: nav.categories
+        path: /categories
+        icon: ri:grid-line
+      - name: 标签
+        nameKey: nav.tags
+        path: /tags
+        icon: ri:price-tag-3-line
+  - name: 关于
+    nameKey: nav.about
+    path: /about
+    icon: ri:user-3-line
+  - name: 写作室
+    path: /editor
+    localeIndependent: true
+    icon: ri:edit-box-line
+
+comment:
+  provider: none
+  # 后续如需开启免费 GitHub 评论区（Giscus），取消下面注释并在 https://giscus.app 获取 ID：
+  # provider: giscus
+  # giscus:
+  #   repo: raysihhze/raysihhze.github.io
+  #   repoId: R_kgDOxxxxxx
+  #   category: Announcements
+  #   categoryId: DIC_kwDOxxxxxx
+  #   mapping: pathname
+  #   reactionsEnabled: '1'
+  #   emitMetadata: '0'
+  #   inputPosition: top
+  #   lang: zh-CN
+
+analytics:
+  umami:
+    enabled: false
+    id: ''
+    endpoint: ''
+
+seo:
+  robots:
+
+# 关闭背景音乐与节日特效
+bgm:
+  enabled: false
+  audio: []
+
+christmas:
+  enabled: false
+
+# 追番模块默认关闭（如后续需要可取消注释）
+# bangumi:
+#   userId: ''
+
+dev:
+  localProjectPath: 'c:/Users/HuJunJ/Documents/Antigravity/blog'
+  contentRelativePath: 'src/content/blog'
+  editors:
+    - id: vscode
+      name: VS Code
+      icon: devicon-plain:vscode
+      urlTemplate: 'vscode://file/{path}'
+    - id: cursor
+      name: Cursor
+      icon: simple-icons:cursor
+      urlTemplate: 'cursor://file/{path}'

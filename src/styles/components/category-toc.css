@@ -1,0 +1,141 @@
+/* Apple-minimalist Bento category cards on /categories/ */
+.category-toc {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.875rem;
+}
+
+.category-toc-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1.125rem 1.25rem;
+  border-radius: 0.75rem;
+  border: 1px solid transparent;
+  background:
+    linear-gradient(hsl(var(--background)), hsl(var(--background))) padding-box,
+    var(--prism-border-subtle) border-box;
+  transition:
+    transform 220ms var(--ease-out-quart),
+    box-shadow 220ms var(--ease-out-quart);
+}
+
+.category-toc-head {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.category-toc-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  flex-shrink: 0;
+  border-radius: 0.5rem;
+  background: hsl(var(--secondary));
+  color: hsl(var(--foreground) / 0.85);
+  transition: color 200ms var(--ease-out-quart);
+}
+
+.category-toc-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  color: hsl(var(--foreground));
+  transition: color 180ms var(--ease-out-quart);
+}
+
+.category-toc-meta {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.35rem;
+  color: hsl(var(--muted-foreground));
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.category-toc-arrow {
+  transition:
+    transform 200ms var(--ease-out-quart),
+    color 200ms var(--ease-out-quart);
+}
+
+.category-toc-children {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid hsl(var(--border) / 0.65);
+  font-size: 0.8125rem;
+}
+
+.category-toc-children > li {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.category-toc-children a {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.2rem;
+  padding: 0.2rem 0.6rem;
+  border-radius: 9999px;
+  background: hsl(var(--secondary) / 0.75);
+  color: hsl(var(--muted-foreground));
+  transition:
+    color 160ms var(--ease-out-quart),
+    background-color 160ms var(--ease-out-quart);
+}
+
+.category-toc-children a:is(:hover, :focus-visible) {
+  background: hsl(var(--primary) / 0.12);
+  color: var(--index-ink);
+}
+
+.category-toc-children sup {
+  font-size: 0.6875rem;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.75;
+}
+
+.category-toc-grand {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .category-toc-card:hover {
+    transform: translateY(-2px);
+    background:
+      linear-gradient(hsl(var(--background)), hsl(var(--background))) padding-box,
+      var(--prism-border) border-box;
+    box-shadow: 0 10px 24px -14px rgb(99 102 241 / 0.22);
+  }
+
+  .dark .category-toc-card:hover {
+    box-shadow: 0 12px 26px -14px rgb(56 189 248 / 0.16);
+  }
+
+  .category-toc-card:hover .category-toc-name,
+  .category-toc-card:hover .category-toc-icon {
+    color: hsl(var(--primary));
+  }
+
+  .category-toc-card:hover .category-toc-arrow {
+    transform: translate(2px, -2px);
+    color: hsl(var(--primary));
+  }
+}
+
+@media (width <= 640px) {
+  .category-toc {
+    grid-template-columns: 1fr;
+  }
+}

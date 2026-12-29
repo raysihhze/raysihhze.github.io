@@ -1,0 +1,122 @@
+.tag-filter input {
+  width: 14.5rem;
+  max-width: 100%;
+  height: 2.25rem;
+  padding: 0 0.875rem;
+  border: 1px solid hsl(var(--border));
+  border-radius: 999px;
+  background: hsl(var(--background));
+  color: hsl(var(--foreground));
+  font-size: 0.8125rem;
+  transition: border-color 180ms var(--ease-out-quart);
+}
+.tag-filter input::placeholder {
+  color: hsl(var(--muted-foreground));
+}
+.tag-filter input:focus-visible {
+  outline: none;
+  border-color: hsl(var(--primary));
+  box-shadow: 0 0 0 3px hsl(var(--primary) / 0.14);
+}
+
+.tag-cloud-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.625rem;
+}
+
+/* Apple-minimalist pill chips with restrained 1px prismatic borders */
+.index-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.375rem 0.8rem;
+  border-radius: 9999px;
+  border: 1px solid transparent;
+  background:
+    linear-gradient(hsl(var(--background)), hsl(var(--background))) padding-box,
+    var(--prism-border-subtle) border-box;
+  overflow-wrap: anywhere;
+  color: hsl(var(--foreground) / 0.86);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.35;
+  transition:
+    color 180ms var(--ease-out-quart),
+    transform 180ms var(--ease-out-quart),
+    box-shadow 180ms var(--ease-out-quart);
+}
+
+.index-tag::before {
+  content: "#";
+  color: hsl(var(--muted-foreground) / 0.75);
+  font-weight: 400;
+}
+
+.index-tag sup {
+  top: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.25rem;
+  height: 1.125rem;
+  padding-inline: 0.3rem;
+  border-radius: 9999px;
+  background: hsl(var(--secondary));
+  font-size: 0.6875rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: hsl(var(--muted-foreground));
+  line-height: 1;
+}
+
+.index-tag[data-tier="2"] {
+  font-size: 0.875rem;
+}
+.index-tag[data-tier="3"] {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: hsl(var(--foreground));
+}
+.index-tag[data-tier="4"] {
+  font-size: 1rem;
+  font-weight: 700;
+  color: hsl(var(--primary));
+}
+
+@media (hover: hover) {
+  .index-tag:is(:hover, :focus-visible) {
+    transform: translateY(-1px);
+    background:
+      linear-gradient(hsl(var(--background)), hsl(var(--background))) padding-box,
+      var(--prism-border) border-box;
+    color: hsl(var(--primary));
+    box-shadow: 0 6px 16px -10px rgb(99 102 241 / 0.28);
+  }
+  .index-tag:is(:hover, :focus-visible)::before,
+  .index-tag:is(:hover, :focus-visible) sup {
+    color: hsl(var(--primary));
+  }
+}
+
+.index-tag[hidden] {
+  display: none;
+}
+
+.tag-singletons {
+  margin-top: 1.5rem;
+}
+.tag-singletons summary {
+  padding-block: 0.5rem;
+  cursor: pointer;
+  color: hsl(var(--muted-foreground));
+  font-size: 0.8125rem;
+}
+.tag-singletons[open] summary {
+  margin-bottom: 0.625rem;
+}
+.tag-empty {
+  padding-block: 1rem;
+  font-size: 0.875rem;
+}

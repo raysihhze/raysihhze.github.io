@@ -1,0 +1,122 @@
+/* In-page Obsidian-style live editor mounted directly inside article pages */
+.inline-editor-shell {
+  --editor-mono: var(--font-maple);
+  --editor-hairline: hsl(var(--border) / 0.75);
+  --editor-hover: hsl(var(--foreground) / 0.06);
+  display: flex;
+  flex-direction: column;
+  margin-top: 0.75rem;
+  border-radius: 0.875rem;
+  border: 1px solid transparent;
+  background:
+    linear-gradient(hsl(var(--card)), hsl(var(--card))) padding-box,
+    var(--prism-border) border-box;
+  overflow: hidden;
+  box-shadow: 0 12px 32px -18px rgb(0 0 0 / 0.45);
+}
+
+.inline-editor-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--editor-hairline);
+  background: hsl(var(--card));
+}
+
+.inline-editor-modes {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 10px;
+  background: hsl(var(--secondary) / 0.8);
+}
+
+.inline-mode-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: hsl(var(--muted-foreground));
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    color 160ms var(--ease-out-quart),
+    background-color 160ms var(--ease-out-quart);
+}
+
+.inline-mode-btn svg {
+  width: 14px;
+  height: 14px;
+}
+
+.inline-mode-btn:hover {
+  color: hsl(var(--foreground));
+}
+
+.inline-mode-btn.is-active {
+  background:
+    linear-gradient(hsl(var(--card)), hsl(var(--card))) padding-box,
+    var(--prism-border) border-box;
+  color: hsl(var(--foreground));
+  font-weight: 600;
+}
+
+.inline-editor-tools,
+.inline-editor-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.inline-editor-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 14px;
+  font-size: 12px;
+  background: hsl(var(--primary) / 0.08);
+  color: hsl(var(--primary));
+  border-bottom: 1px solid var(--editor-hairline);
+}
+
+.inline-editor-notice.is-error {
+  background: hsl(var(--destructive) / 0.1);
+  color: hsl(var(--destructive));
+}
+
+.inline-editor-drawer {
+  border-bottom: 1px solid var(--editor-hairline);
+  background: hsl(var(--background));
+  max-height: 520px;
+  overflow-y: auto;
+}
+
+.inline-editor-drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 18px 6px;
+  font-size: 14px;
+}
+
+.inline-editor-canvas {
+  min-height: 460px;
+  max-height: 76vh;
+  display: flex;
+  flex-direction: column;
+  background: hsl(var(--background));
+}
+
+.inline-editor-canvas .editor-code {
+  flex: 1;
+  min-height: 460px;
+}

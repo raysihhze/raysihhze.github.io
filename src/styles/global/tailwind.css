@@ -1,0 +1,136 @@
+@import "./reset.css";
+@import "tailwindcss" source("../../");
+@import "./utils.css";
+@source "../../../config";
+@config "../../../tailwind.config.mjs";
+
+@font-face {
+  font-family: "Bear Days";
+  src: url("/fonts/bear-days.woff2") format("woff2");
+  font-display: swap;
+}
+
+/*
+  The default border color has changed to `currentColor` in Tailwind CSS v4,
+  so we've added these compatibility styles to make sure everything still
+  looks the same as it did with Tailwind CSS v3.
+
+  If we ever want to remove these styles, we need to add an explicit border
+  color utility to any element that depends on these defaults.
+*/
+@layer base {
+  * {
+    @apply border-border;
+  }
+  button {
+    @apply cursor-pointer;
+  }
+
+  body {
+    overscroll-behavior-y: none;
+    /* Darken only the footer zone: a percentage would tint the sider beside long articles off the paper's colour. */
+    background: linear-gradient(to top, var(--gradient-bg-end) 0, var(--gradient-bg-start) 48rem) no-repeat bottom;
+    scroll-behavior: smooth;
+    font-family: var(--font-maple);
+    letter-spacing: 0.01em;
+    color: hsl(var(--foreground));
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    font-family: var(--font-maple);
+    letter-spacing: -0.01em;
+  }
+
+  ::selection {
+    background: hsl(var(--primary) / 0.24);
+  }
+
+  :lang(ja) {
+    font-family: var(--font-maple);
+  }
+
+  :lang(ja) :is(h1, h2, h3, h4, h5, h6) {
+    font-family: var(--font-maple);
+  }
+
+  html {
+    scrollbar-gutter: stable;
+    /* Darken only the footer zone: a percentage would tint the sider beside long articles off the paper's colour. */
+    background: linear-gradient(to top, var(--gradient-bg-end) 0, var(--gradient-bg-start) 48rem) no-repeat bottom;
+    overflow: auto;
+  }
+
+  @media (992px >= width) {
+    html {
+      scrollbar-gutter: auto;
+    }
+  }
+
+  /* After preflight, whose :-moz-focusring { outline: auto } would otherwise win in Firefox. */
+  :focus-visible {
+    outline: 2px solid hsl(var(--primary));
+    outline-offset: 2px;
+  }
+
+  .scrollbar-hidden {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+    &::-webkit-scrollbar {
+      display: none;
+    }
+  }
+}
+
+/* utils */
+@layer components {
+  #site-header {
+    @apply relative translate-y-0 text-foreground transition-transform duration-300;
+
+    /* Pseudo-element for gradient background with opacity transition */
+    &::before {
+      content: "";
+      @apply pointer-events-none absolute inset-0 -z-1 bg-gradient-header opacity-0 transition-opacity duration-300 ease-out;
+    }
+
+    button,
+    a {
+      text-shadow: none;
+      &::after {
+        transition-duration: 400ms;
+        background: var(--prism-border);
+      }
+    }
+    .nav-dropdown a {
+      text-shadow: none;
+    }
+  }
+  .dark #site-header {
+    @apply text-white;
+  }
+  .clip-path-post-img-left {
+    clip-path: polygon(0 0, 92% 0%, 100% 100%, 0% 100%);
+  }
+  .clip-path-post-img-right {
+    clip-path: polygon(0 0%, 100% 0%, 100% 100%, 8% 100%);
+  }
+  .logo-text {
+    font-size: 1.45rem;
+    text-shadow: none;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    line-height: 1;
+    text-align: center;
+    font-family: var(--font-maple);
+    font-weight: 700;
+    color: hsl(var(--foreground));
+  }
+}
+
+.dark .logo-text {
+  color: hsl(var(--foreground));
+}
