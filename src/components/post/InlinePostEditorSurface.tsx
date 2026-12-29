@@ -4,6 +4,7 @@ import ArticleProperties from '@/features/editor/components/ArticleProperties';
 import CodeEditor, { type CodeEditorHandle } from '@/features/editor/components/CodeEditor';
 import EditorIcon from '@/features/editor/components/EditorIcon';
 import GitHubPublishPanel from '@/features/editor/components/GitHubPublishPanel';
+import ViewSwitch from '@/features/editor/components/ViewSwitch';
 import { type ListEdit, parseEditorDocument, updateEditorList, updateEditorProperty } from '@/features/editor/document';
 import { type EditorFormat, toolbarFormats } from '@/features/editor/formatting';
 import { slugifyPostLink } from '@/features/editor/github-publish';
@@ -90,30 +91,16 @@ export default function InlinePostEditorSurface({
   return (
     <div className="inline-editor-shell" data-inline-editor>
       <div className="inline-editor-bar">
-        <fieldset className="inline-editor-modes m-0 border-0" aria-label="编辑模式切换">
-          <button type="button" className="inline-mode-btn" onClick={() => onChangeMode('read')}>
-            <EditorIcon name="preview" />
-            <span>阅读</span>
-          </button>
-          <button
-            type="button"
-            className={`inline-mode-btn ${mode === 'live' ? 'is-active' : ''}`}
-            aria-pressed={mode === 'live'}
-            onClick={() => onChangeMode('live')}
-          >
-            <EditorIcon name="edit" />
-            <span>实时编辑</span>
-          </button>
-          <button
-            type="button"
-            className={`inline-mode-btn ${mode === 'source' ? 'is-active' : ''}`}
-            aria-pressed={mode === 'source'}
-            onClick={() => onChangeMode('source')}
-          >
-            <EditorIcon name="code" />
-            <span>源码</span>
-          </button>
-        </fieldset>
+        <ViewSwitch
+          label="编辑模式切换"
+          value={mode}
+          onChange={onChangeMode}
+          options={[
+            { value: 'read', label: '阅读', icon: 'preview' },
+            { value: 'live', label: '实时编辑', icon: 'edit' },
+            { value: 'source', label: '源码', icon: 'code' },
+          ]}
+        />
 
         <div className="inline-editor-tools">
           {toolbarFormats.slice(0, 6).map((id) => {

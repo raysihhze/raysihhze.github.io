@@ -1638,13 +1638,203 @@
   background: hsl(var(--muted) / 0.22);
 }
 .editor-live-preview .cm-content .cm-lp-callout {
-  border-left: 3px solid hsl(var(--primary));
+  --callout-color: var(--primary);
+  border-left: 3px solid hsl(var(--callout-color));
   padding-left: 0.85em;
-  background: hsl(var(--primary) / 0.06);
+  padding-right: 0.65em;
+  background: hsl(var(--callout-color) / 0.06);
+}
+.editor-live-preview .cm-content .cm-lp-callout-info,
+.editor-live-preview .cm-content .cm-lp-callout-note,
+.editor-live-preview .cm-content .cm-lp-callout-primary {
+  --callout-color: var(--shoka-info);
+}
+.editor-live-preview .cm-content .cm-lp-callout-tip,
+.editor-live-preview .cm-content .cm-lp-callout-success {
+  --callout-color: var(--shoka-success);
+}
+.editor-live-preview .cm-content .cm-lp-callout-warning {
+  --callout-color: var(--shoka-warning);
+}
+.editor-live-preview .cm-content .cm-lp-callout-danger {
+  --callout-color: var(--shoka-danger);
+}
+.editor-live-preview .cm-content .cm-lp-callout-default {
+  --callout-color: var(--shoka-default);
+}
+.editor-live-preview .cm-content .cm-lp-callout-encrypted {
+  --callout-color: 268 72% 56%;
+}
+.dark .editor-live-preview .cm-content .cm-lp-callout-encrypted {
+  --callout-color: 270 86% 72%;
 }
 .editor-live-preview .cm-lp-callout-delim {
   font-size: 0.8em;
-  color: hsl(var(--primary) / 0.7);
+  color: hsl(var(--callout-color) / 0.78);
+}
+.editor-live-preview .cm-lp-callout-start {
+  border-top-right-radius: 6px;
+}
+.editor-live-preview .cm-lp-callout-end {
+  border-bottom-right-radius: 6px;
+}
+
+/* ── Live ↔ Source Mode Transition ─────────────────────────────────────── */
+@keyframes editor-mode-swap {
+  from {
+    opacity: 0.65;
+    transform: translate3d(0, 4px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+.editor-mode-transitioning .cm-content {
+  animation: editor-mode-swap 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform, opacity;
+}
+
+/* ── Slash Command Menu (Portal) ───────────────────────────────────────── */
+@keyframes editor-slash-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 4px, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+.editor-slash-menu {
+  position: fixed;
+  z-index: 1200;
+  display: flex;
+  flex-direction: column;
+  width: min(308px, calc(100vw - 24px));
+  overflow: hidden;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  background:
+    linear-gradient(hsl(var(--popover)), hsl(var(--popover))) padding-box,
+    var(--prism-border-subtle) border-box;
+  color: hsl(var(--popover-foreground, var(--foreground)));
+  box-shadow:
+    0 16px 40px -12px rgb(15 23 42 / 0.24),
+    0 2px 8px -2px rgb(15 23 42 / 0.08);
+  animation: editor-slash-enter 140ms var(--ease-out-expo, cubic-bezier(0.22, 1, 0.36, 1));
+}
+.dark .editor-slash-menu {
+  box-shadow:
+    0 18px 44px -10px rgb(0 0 0 / 0.72),
+    0 2px 8px -2px rgb(0 0 0 / 0.45);
+}
+.editor-slash-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding: 5px;
+}
+.editor-slash-group {
+  padding: 7px 9px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: hsl(var(--muted-foreground));
+}
+.editor-slash-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: hsl(var(--foreground) / 0.9);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 120ms var(--ease-out-quart, ease-out);
+}
+.editor-slash-item.is-active {
+  background: hsl(var(--primary) / 0.11);
+  color: hsl(var(--foreground));
+}
+.editor-slash-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  background: hsl(var(--muted) / 0.7);
+  color: hsl(var(--foreground) / 0.78);
+}
+.editor-slash-item.is-active .editor-slash-icon {
+  background: hsl(var(--primary) / 0.16);
+  color: hsl(var(--primary));
+}
+.editor-slash-icon svg {
+  width: 16px;
+  height: 16px;
+}
+.editor-slash-copy {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  gap: 1px;
+}
+.editor-slash-label {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: inherit;
+}
+.editor-slash-desc {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11.5px;
+  line-height: 1.3;
+  color: hsl(var(--muted-foreground));
+}
+.editor-slash-hint {
+  flex-shrink: 0;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: hsl(var(--muted) / 0.85);
+  color: hsl(var(--muted-foreground));
+  font-family:
+    "Maple Mono Variable", "Maple Mono NF CN", "Maple Mono CN", "Maple Mono", ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 10.5px;
+  line-height: 1.35;
+}
+.editor-slash-item.is-active .editor-slash-hint {
+  background: hsl(var(--primary) / 0.14);
+  color: hsl(var(--primary));
+}
+.editor-slash-empty {
+  padding: 22px 12px;
+  text-align: center;
+  font-size: 12.5px;
+  color: hsl(var(--muted-foreground));
+}
+.editor-slash-footer {
+  padding: 6px 10px;
+  border-top: 1px solid hsl(var(--border) / 0.65);
+  background: hsl(var(--muted) / 0.3);
+  font-size: 11px;
+  color: hsl(var(--muted-foreground));
+}
+@media (prefers-reduced-motion: reduce) {
+  .editor-mode-transitioning .cm-content,
+  .editor-slash-menu {
+    animation: none;
+  }
 }
 .editor-live-preview .cm-lp-code-line,
 .editor-live-preview .cm-lp-code-fence {

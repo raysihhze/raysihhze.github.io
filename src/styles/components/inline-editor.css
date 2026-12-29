@@ -1,4 +1,15 @@
 /* In-page Obsidian-style live editor mounted directly inside article pages */
+@keyframes inline-editor-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
 .inline-editor-shell {
   --editor-mono: var(--font-maple);
   --editor-hairline: hsl(var(--border) / 0.75);
@@ -13,6 +24,7 @@
     var(--prism-border) border-box;
   overflow: hidden;
   box-shadow: 0 12px 32px -18px rgb(0 0 0 / 0.45);
+  animation: inline-editor-enter 220ms var(--ease-out-expo, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
 .inline-editor-bar {
@@ -24,49 +36,6 @@
   padding: 8px 12px;
   border-bottom: 1px solid var(--editor-hairline);
   background: hsl(var(--card));
-}
-
-.inline-editor-modes {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  padding: 3px;
-  border-radius: 10px;
-  background: hsl(var(--secondary) / 0.8);
-}
-
-.inline-mode-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 4px 10px;
-  border: 1px solid transparent;
-  border-radius: 7px;
-  background: transparent;
-  color: hsl(var(--muted-foreground));
-  font-size: 12px;
-  font-weight: 500;
-  cursor: pointer;
-  transition:
-    color 160ms var(--ease-out-quart),
-    background-color 160ms var(--ease-out-quart);
-}
-
-.inline-mode-btn svg {
-  width: 14px;
-  height: 14px;
-}
-
-.inline-mode-btn:hover {
-  color: hsl(var(--foreground));
-}
-
-.inline-mode-btn.is-active {
-  background:
-    linear-gradient(hsl(var(--card)), hsl(var(--card))) padding-box,
-    var(--prism-border) border-box;
-  color: hsl(var(--foreground));
-  font-weight: 600;
 }
 
 .inline-editor-tools,
@@ -109,14 +78,32 @@
 }
 
 .inline-editor-canvas {
-  min-height: 460px;
-  max-height: 76vh;
+  height: min(72vh, 680px);
+  min-height: 420px;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
   background: hsl(var(--background));
 }
 
 .inline-editor-canvas .editor-code {
-  flex: 1;
-  min-height: 460px;
+  flex: 1 1 0;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+.inline-editor-canvas .editor-code .cm-editor {
+  height: 100%;
+}
+
+.inline-editor-canvas .editor-code .cm-scroller {
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .inline-editor-shell {
+    animation: none;
+  }
 }

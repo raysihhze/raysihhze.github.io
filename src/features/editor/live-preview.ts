@@ -127,12 +127,13 @@ function buildDecorations(doc: EditorView['state']['doc'], activeLines: Set<numb
   }
 
   let inCodeFence = false;
-  let inCallout = false;
+  let calloutKind: string | null = null;
   let inMathBlock = false;
 
   for (let lineNo = 1; lineNo <= totalLines; lineNo++) {
     const line = doc.line(lineNo);
     const text = line.text;
+    const trimmed = text.trim();
     const isActive = activeLines.has(lineNo);
 
     if (frontmatterEnd > 0 && lineNo <= frontmatterEnd) {
@@ -162,21 +163,30 @@ function buildDecorations(doc: EditorView['state']['doc'], activeLines: Set<numb
       continue;
     }
 
-    // Callouts :::info / :::note / :::warning / :::tip / :::
-    const calloutOpen = /^:::(info|note|tip|warning|danger|success|default)?\b/i.exec(text);
-    if (calloutOpen) {
-      if (text.trim() === ':::') {
-        inCallout = false;
-        items.push(Decoration.line({ class: 'cm-lp-callout-delim' }).range(line.from));
-      } else {
-        inCallout = true;
-        const kind = (calloutOpen[1] || 'info').toLowerCase();
-        items.push(Decoration.line({ class: `cm-lp-callout cm-lp-callout-${kind} cm-lp-callout-delim` }).range(line.from));
-      }
+    // Callouts :::info / :::note / :::warning / :::encrypted ... :::
+    if (calloutKind !== null && /^:::\s*$/.test(trimmed)) {
+      items.push(
+        Decoration.line({ class: `cm-lp-callout cm-lp-callout-${calloutKind} cm-lp-callout-delim cm-lp-callout-end` }).range(
+          line.from,
+        ),
+      );
+      calloutKind = null;
       continue;
     }
-    if (inCallout) {
-      items.push(Decoration.line({ class: 'cm-lp-callout' }).range(line.from));
+    if (calloutKind === null) {
+      const calloutOpen = /^:::(info|note|primary|tip|warning|danger|success|default|encrypted)(?:\s|\{|$)/i.exec(trimmed);
+      if (calloutOpen) {
+        calloutKind = calloutOpen[1].toLowerCase();
+        items.push(
+          Decoration.line({
+            class: `cm-lp-callout cm-lp-callout-${calloutKind} cm-lp-callout-delim cm-lp-callout-start`,
+          }).range(line.from),
+        );
+        continue;
+      }
+    }
+    if (calloutKind !== null) {
+      items.push(Decoration.line({ class: `cm-lp-callout cm-lp-callout-${calloutKind}` }).range(line.from));
     }
 
     // Horizontal rule
@@ -317,7 +327,7 @@ function buildDecorations(doc: EditorView['state']['doc'], activeLines: Set<numb
   return Decoration.set(items, true);
 }
 
-const livePreviewField = StateField.define<DecorationSet>({
+export const livePreviewField = StateField.define<DecorationSet>({
   create(state) {
     return buildDecorations(state.doc, getActiveLineNumbers(state));
   },
