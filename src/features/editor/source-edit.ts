@@ -4,11 +4,22 @@ import { parseEditorDocument } from './document';
 
 type Target = Parameters<StateCommand>[0];
 
+/** Return true only when the source contains CRLF and no standalone LF or CR. */
+export function isPureCrlf(source: string): boolean {
+  return source.includes('\r\n') && !/((?<!\r)\n|\r(?!\n))/.test(source);
+}
+
+/** Collapse mixed CRLF/LF/CR endings to LF while leaving pure LF and pure CRLF untouched. */
+export function normalizeMixedLineEndings(source: string): string {
+  if (!source.includes('\r') || isPureCrlf(source)) return source;
+  return source.replace(/\r\n?/g, '\n');
+}
+
 /** Apply external property edits without replacing the body or losing its selection. */
 export function updateEditorSource(target: Target, source: string): void {
   const { state } = target;
   const before = state.doc.toString();
-  const after = source.replace(/\r\n/g, '\n');
+  const after = source.replace(/\r\n?/g, '\n');
   if (before === after) return;
   let from = 0;
   while (from < before.length && from < after.length && before[from] === after[from]) from++;
@@ -39,7 +50,7 @@ export function insertEditorTemplate(target: Target, text: string): boolean {
   const source = state.doc.toString();
   const bodyStart = source.length - parseEditorDocument(source).body.length;
   if (state.readOnly || state.selection.ranges.some((range) => range.from < bodyStart)) return false;
-  const normalized = text.replace(/\r\n/g, '\n');
+  const normalized = text.replace(/\r\n?/g, '\n');
   const edits = state.changeByRange((range) => {
     const needsLine = normalized.includes('\n') || (bodyStart > 0 && bodyStart === source.length);
     const prefix = needsLine && range.from > 0 && source[range.from - 1] !== '\n' ? '\n' : '';

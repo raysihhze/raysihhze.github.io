@@ -1,3 +1,5 @@
+import { normalizeMixedLineEndings } from './source-edit';
+
 export interface EditorDraft {
   id: string;
   title: string;
@@ -29,7 +31,9 @@ export function listDrafts(storage: Storage): DraftSummary[] {
 export function readDraft(storage: Storage, id: string): EditorDraft | null {
   try {
     const draft = JSON.parse(storage.getItem(draftKey(id)) ?? 'null');
-    return draft?.id === id && typeof draft.source === 'string' ? draft : null;
+    if (draft?.id !== id || typeof draft.source !== 'string') return null;
+    const source = normalizeMixedLineEndings(draft.source);
+    return source === draft.source ? draft : { ...draft, source };
   } catch {
     return null;
   }

@@ -227,7 +227,7 @@ test('the browser encryption payload decrypts with the actual blog implementatio
   const { html } = await renderEditorMarkdown(':::encrypted{password="preview-password"}\n秘密 **内容**\n:::', {
     contentConfig: { enableEncryptedBlock: true },
   });
-  assert.match(html, /class="encrypted-block" data-cipher=/);
+  assert.match(html, /class="encrypted-block"[^>]*data-cipher=/);
   assert.doesNotMatch(html, /preview-password|data-password|秘密|<strong>/);
 });
 
@@ -283,4 +283,36 @@ test('diagrams preserve source for the actual Mermaid and infographic enhancers'
   assert.match(html, /data-diagram="graph TD\nA-->/);
   assert.match(html, /infographic list-row-simple-horizontal/);
   assert.doesNotMatch(html, /data-processed=/);
+});
+
+test('headings, paragraphs, tables, and code blocks emit data-source-line anchors', async () => {
+  const { html } = await renderEditorMarkdown(
+    [
+      '## 标题',
+      '',
+      '一段正文。',
+      '',
+      '| 列 A | 列 B |',
+      '| ---- | ---- |',
+      '| 1    | 2    |',
+      '',
+      '```js title="anchor.js"',
+      'const x = 1;',
+      '```',
+      '',
+      '```mermaid',
+      'graph LR',
+      'A-->B',
+      '```',
+    ].join('\n'),
+  );
+  assert.match(html, /<h2[^>]*data-source-line="1"/);
+  assert.match(html, /<p[^>]*data-source-line="3"/);
+  assert.match(html, /<table[^>]*data-source-line="5"/);
+  assert.match(html, /<tr[^>]*data-source-line="5"/);
+  assert.match(
+    html,
+    /<pre[^>]*data-language="js"[^>]*data-source-line="9"|<pre[^>]*data-source-line="9"[^>]*data-language="js"/,
+  );
+  assert.match(html, /<pre[^>]*class="mermaid"[^>]*data-source-line="13"|<pre[^>]*data-source-line="13"[^>]*class="mermaid"/);
 });

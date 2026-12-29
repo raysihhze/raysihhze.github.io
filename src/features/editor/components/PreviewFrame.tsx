@@ -1,18 +1,50 @@
-import { useEffect, useRef, useState } from 'react';
+import { type Ref, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import type { PreviewSyncTarget } from '../preview-sync';
+
+export interface PreviewFrameHandle {
+  sync: (target: PreviewSyncTarget) => void;
+}
 
 interface Props {
   source: string;
   mode?: 'body' | 'article';
   example?: boolean;
+  syncEnabled?: boolean;
   ogEndpoint?: string;
   stagedImages?: Record<string, string>;
+  ref?: Ref<PreviewFrameHandle>;
 }
 
-export default function PreviewFrame({ source, mode = 'body', example = false, ogEndpoint, stagedImages }: Props) {
+export default function PreviewFrame({
+  source,
+  mode = 'body',
+  example = false,
+  syncEnabled = !example,
+  ogEndpoint,
+  stagedImages,
+  ref,
+}: Props) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState('');
   const version = useRef(0);
+  const latestSync = useRef<PreviewSyncTarget | null>(null);
+  const readyRef = useRef(ready);
+  readyRef.current = ready;
+  const syncEnabledRef = useRef(syncEnabled);
+  syncEnabledRef.current = syncEnabled;
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      sync(target) {
+        latestSync.current = target;
+        if (!readyRef.current || !syncEnabledRef.current) return;
+        frame.current?.contentWindow?.postMessage({ type: 'koharu-preview-scroll', target }, window.location.origin);
+      },
+    }),
+    [],
+  );
 
   useEffect(() => {
     const receive = (event: MessageEvent) => {
@@ -39,6 +71,7 @@ export default function PreviewFrame({ source, mode = 'body', example = false, o
           mode,
           ogEndpoint,
           stagedImages,
+          syncTarget: syncEnabledRef.current ? latestSync.current : null,
           version: ++version.current,
           dark: document.documentElement.classList.contains('dark'),
         },

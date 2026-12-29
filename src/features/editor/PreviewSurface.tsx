@@ -7,12 +7,20 @@ import ImageLightbox from '@components/markdown/ImageLightbox';
 import type { ContentConfig } from '@constants/content-config';
 import { useMediaQuery } from '@hooks/useMediaQuery';
 import { enhanceImages } from '@lib/image-enhancer';
+import { isMotionDisabled } from '@lib/motion-level';
 import DOMPurify from 'dompurify';
 import { useEffect, useRef, useState } from 'react';
 import { createEditorRenderer } from './browser-worker';
 import { parseEditorDocument } from './document';
 import { rewriteStagedImageUrls } from './image-store';
 import { enhanceEditorPreview } from './preview-enhance';
+import {
+  computePreviewScrollTop,
+  isPreviewSyncTarget,
+  type PreviewLineAnchor,
+  type PreviewScrollMetrics,
+  type PreviewSyncTarget,
+} from './preview-sync';
 
 interface Props {
   config: ContentConfig;
@@ -44,6 +52,33 @@ function sanitizePreviewHtml(html: string): string {
   });
 }
 
+function collectLineAnchors(root: HTMLElement): {
+  anchors: PreviewLineAnchor[];
+  contentTop: number;
+  contentBottom: number;
+} {
+  const scrollY = window.scrollY;
+  const rootRect = root.getBoundingClientRect();
+  const contentTop = rootRect.top + scrollY;
+  const contentBottom = rootRect.bottom + scrollY;
+  const anchors: PreviewLineAnchor[] = [];
+  for (const el of root.querySelectorAll<HTMLElement>('[data-source-line]')) {
+    const line = Number(el.dataset.sourceLine);
+    if (!Number.isFinite(line) || line < 1) continue;
+    const rect = el.getBoundingClientRect();
+    if (rect.height <= 0 && rect.width <= 0) continue;
+    anchors.push({ line, top: rect.top + scrollY, bottom: rect.bottom + scrollY });
+  }
+  anchors.sort((a, b) => a.line - b.line || a.top - b.top);
+  return { anchors, contentTop, contentBottom };
+}
+
+function readScrollMetrics(contentTop: number, contentBottom: number): PreviewScrollMetrics {
+  const viewportHeight = window.innerHeight;
+  const maxScroll = Math.max(0, document.documentElement.scrollHeight - viewportHeight);
+  return { contentTop, contentBottom, viewportHeight, maxScroll };
+}
+
 export default function PreviewSurface({ config, author }: Props) {
   const [preview, setPreview] = useState<Preview>({ html: '', data: {}, headings: [], mode: 'body', version: 0 });
   const [error, setError] = useState('');
@@ -51,20 +86,50 @@ export default function PreviewSurface({ config, author }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const requested = useRef(0);
   const position = useRef(0);
+  const pendingSync = useRef<PreviewSyncTarget | null>(null);
+  const settleUntil = useRef(0);
   const endpoint = useRef('/api/editor/og');
+
+  useEffect(() => {
+    const clearPendingSync = () => {
+      pendingSync.current = null;
+      settleUntil.current = 0;
+    };
+    window.addEventListener('wheel', clearPendingSync, { passive: true });
+    window.addEventListener('touchstart', clearPendingSync, { passive: true });
+    window.addEventListener('pointerdown', clearPendingSync, { passive: true });
+    return () => {
+      window.removeEventListener('wheel', clearPendingSync);
+      window.removeEventListener('touchstart', clearPendingSync);
+      window.removeEventListener('pointerdown', clearPendingSync);
+    };
+  }, []);
 
   useEffect(() => {
     const renderer = createEditorRenderer();
     const receive = async (event: MessageEvent) => {
-      if (
-        event.source !== window.parent ||
-        event.origin !== window.location.origin ||
-        event.data?.type !== 'koharu-preview-source' ||
-        typeof event.data.source !== 'string'
-      )
+      if (event.source !== window.parent || event.origin !== window.location.origin) return;
+      if (event.data?.type === 'koharu-preview-scroll') {
+        if (!isPreviewSyncTarget(event.data.target)) return;
+        const target = event.data.target;
+        pendingSync.current = target;
+        const node = container.current;
+        if (!node) return;
+        const { anchors, contentTop, contentBottom } = collectLineAnchors(node);
+        const nextTop = computePreviewScrollTop(target, anchors, readScrollMetrics(contentTop, contentBottom));
+        const delta = Math.abs(nextTop - window.scrollY);
+        if (target.kind === 'scroll') {
+          if (delta > 4) window.scrollTo({ top: nextTop, behavior: 'instant' });
+        } else if (delta > 4) {
+          window.scrollTo({ top: nextTop, behavior: isMotionDisabled() ? 'instant' : 'smooth' });
+        }
+        position.current = nextTop;
         return;
+      }
+      if (event.data?.type !== 'koharu-preview-source' || typeof event.data.source !== 'string') return;
       const version = ++requested.current;
       const message = event.data;
+      pendingSync.current = isPreviewSyncTarget(message.syncTarget) ? message.syncTarget : null;
       document.documentElement.classList.toggle('dark', message.dark === true);
       document.documentElement.dataset.theme = message.dark ? 'dark' : 'light';
       endpoint.current = typeof message.ogEndpoint === 'string' ? message.ogEndpoint : '/api/editor/og';
@@ -116,13 +181,30 @@ export default function PreviewSurface({ config, author }: Props) {
     node.dataset.editorOgEndpoint = endpoint.current;
     const cleanup = enhanceEditorPreview(node);
     const cleanupImages = enhanceImages(node);
-    requestAnimationFrame(() => window.scrollTo({ top: position.current, behavior: 'instant' }));
-    const resize = new ResizeObserver(() =>
+    requestAnimationFrame(() => {
+      window.scrollTo({ top: position.current, behavior: 'instant' });
+      const sync = pendingSync.current;
+      if (!sync) return;
+      const { anchors, contentTop, contentBottom } = collectLineAnchors(node);
+      const nextTop = computePreviewScrollTop(sync, anchors, readScrollMetrics(contentTop, contentBottom));
+      const delta = Math.abs(nextTop - window.scrollY);
+      if (delta > 1) {
+        window.scrollTo({ top: nextTop, behavior: delta > 10 && !isMotionDisabled() ? 'smooth' : 'instant' });
+      }
+      position.current = nextTop;
+      settleUntil.current = performance.now() + 650;
+    });
+    const resize = new ResizeObserver(() => {
+      if (pendingSync.current?.atBottom && performance.now() < settleUntil.current) {
+        const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+        window.scrollTo({ top: maxScroll, behavior: 'instant' });
+        position.current = maxScroll;
+      }
       window.parent.postMessage(
         { type: 'koharu-preview-result', height: document.documentElement.scrollHeight, error },
         window.location.origin,
-      ),
-    );
+      );
+    });
     resize.observe(document.body);
     window.parent.postMessage({ type: 'koharu-preview-result', error }, window.location.origin);
     return () => {

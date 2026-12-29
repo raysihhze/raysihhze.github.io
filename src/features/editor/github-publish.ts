@@ -4,6 +4,7 @@
  */
 
 import { parseEditorDocument, updateEditorProperty } from './document';
+import { normalizeMixedLineEndings } from './source-edit';
 
 export interface GitHubPublishConfig {
   owner: string;
@@ -115,7 +116,7 @@ export function preparePostForPublish(
 ): { source: string; repoPath: string; link: string; title: string; commitMessage: string } {
   const now = options.now ?? new Date();
   const timestamp = formatBlogTimestamp(now);
-  let next = source;
+  let next = normalizeMixedLineEndings(source);
   const parsed = parseEditorDocument(next);
   const title = typeof parsed.data.title === 'string' && parsed.data.title.trim() ? parsed.data.title.trim() : '未命名文章';
 

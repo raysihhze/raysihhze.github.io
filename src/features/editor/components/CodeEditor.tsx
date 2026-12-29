@@ -9,8 +9,9 @@ import { parseEditorDocument } from '../document';
 import { restoreEditorHistory, saveEditorHistory } from '../editor-history';
 import { type EditorFormat, formatEditorSelection } from '../formatting';
 import { obsidianLivePreview, refreshLivePreviewEffect } from '../live-preview';
+import { computeBodyLineContext, type PreviewSyncTarget } from '../preview-sync';
 import { computeSlashInsertion, detectSlashQuery, filterSlashCommands, type SlashCommandItem } from '../slash-commands';
-import { insertEditorTemplate, updateEditorSource } from '../source-edit';
+import { insertEditorTemplate, isPureCrlf, normalizeMixedLineEndings, updateEditorSource } from '../source-edit';
 import SlashCommandMenu, { type SlashMenuPosition } from './SlashCommandMenu';
 
 interface SlashMenuState {
@@ -40,6 +41,7 @@ interface Props {
   livePreview?: boolean;
   onChange: (source: string) => void;
   onSelectionChange?: (position: { line: number; column: number }) => void;
+  onSyncTarget?: (target: PreviewSyncTarget) => void;
   onPasteImage?: (file: File) => void | Promise<void>;
   ref?: Ref<CodeEditorHandle>;
 }
@@ -50,6 +52,7 @@ export default function CodeEditor({
   livePreview = true,
   onChange,
   onSelectionChange,
+  onSyncTarget,
   onPasteImage,
   ref,
 }: Props) {
@@ -61,6 +64,8 @@ export default function CodeEditor({
   change.current = onChange;
   const selectionChange = useRef(onSelectionChange);
   selectionChange.current = onSelectionChange;
+  const syncTargetRef = useRef(onSyncTarget);
+  syncTargetRef.current = onSyncTarget;
   const pasteImage = useRef(onPasteImage);
   pasteImage.current = onPasteImage;
   const initial = useRef(source);
@@ -92,7 +97,7 @@ export default function CodeEditor({
     const plan = computeSlashInsertion(docText, menu.from, menu.to, item.source);
     editor.dispatch(
       state.update({
-        changes: { from: plan.from, to: plan.to, insert: state.toText(plan.insert) },
+        changes: { from: plan.from, to: plan.to, insert: state.toText(plan.insert.replace(/\r\n?|\n/g, state.lineBreak)) },
         selection: EditorSelection.cursor(plan.cursor),
         userEvent: 'input.complete',
         annotations: isolateHistory.of('full'),
@@ -109,6 +114,7 @@ export default function CodeEditor({
   useEffect(() => {
     if (!container.current) return;
     container.current.dataset.draftId = draftId;
+    let lastEditAt = 0;
     const setSlashMenuState = (next: SlashMenuState | null) => {
       slashMenuRef.current = next;
       setSlashMenu(next);
@@ -117,6 +123,33 @@ export default function CodeEditor({
       const position = state.selection.main.head;
       const line = state.doc.lineAt(position);
       selectionChange.current?.({ line: line.number, column: position - line.from + 1 });
+    };
+    const emitCursorSync = (editorView: EditorView) => {
+      const emit = syncTargetRef.current;
+      if (!emit) return;
+      const { state } = editorView;
+      const head = state.selection.main.head;
+      const line = state.doc.lineAt(head);
+      const docText = state.doc.toString();
+      const ctx = computeBodyLineContext(docText, line.number, state.doc.lines);
+      if (ctx.inFrontmatter) return;
+      const scroller = editorView.scrollDOM;
+      const scrollerRect = scroller.getBoundingClientRect();
+      const coords = editorView.coordsAtPos(head);
+      const rawRatio = coords && scrollerRect.height > 0 ? (coords.top - scrollerRect.top) / scrollerRect.height : 0.55;
+      const viewportRatio = Math.max(0, Math.min(1, rawRatio));
+      const maxScroll = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+      const scrollRatio = maxScroll > 0 ? Math.max(0, Math.min(1, scroller.scrollTop / maxScroll)) : 0;
+      const trailingBlank = line.to >= state.doc.length || state.doc.sliceString(line.to).trim() === '';
+      const atBottom = ctx.bodyLine >= Math.max(1, ctx.bodyLineCount - 1) || trailingBlank;
+      emit({
+        kind: 'cursor',
+        bodyLine: ctx.bodyLine,
+        bodyLineCount: ctx.bodyLineCount,
+        viewportRatio,
+        scrollRatio,
+        atBottom,
+      });
     };
     const closeSlashMenu = () => {
       if (slashMenuRef.current !== null) setSlashMenuState(null);
@@ -158,18 +191,22 @@ export default function CodeEditor({
       setSlashMenuState({ ...current, activeIndex });
       return true;
     };
+    const rawInitial = initial.current;
+    const normalizedInitial = normalizeMixedLineEndings(rawInitial);
+    const pureCrlf = isPureCrlf(normalizedInitial);
     const theme = new Compartment();
     const darkTheme = () => (document.documentElement.classList.contains('dark') ? oneDark : []);
     const liveExt = () => (initialLive.current ? obsidianLivePreview() : []);
     const config: EditorStateConfig = {
-      doc: initial.current,
+      doc: normalizedInitial,
       selection: {
-        anchor: initial.current
-          .slice(0, initial.current.length - parseEditorDocument(initial.current).body.length)
-          .replace(/\r\n/g, '\n').length,
+        anchor: normalizedInitial
+          .slice(0, normalizedInitial.length - parseEditorDocument(normalizedInitial).body.length)
+          .replace(/\r\n?/g, '\n').length,
       },
       extensions: [
-        EditorState.lineSeparator.of(initial.current.includes('\r\n') ? '\r\n' : '\n'),
+        ...(pureCrlf ? [EditorState.lineSeparator.of('\r\n')] : []),
+        EditorView.clipboardInputFilter.of((text, state) => text.replace(/\r\n?|\n/g, state.lineBreak)),
         Prec.highest(
           keymap.of([
             {
@@ -240,8 +277,14 @@ export default function CodeEditor({
           },
         }),
         EditorView.updateListener.of((update) => {
-          if (update.docChanged) change.current(update.state.sliceDoc());
-          if (update.selectionSet || update.docChanged) reportSelection(update.state);
+          if (update.docChanged) {
+            lastEditAt = performance.now();
+            change.current(update.state.sliceDoc());
+          }
+          if (update.selectionSet || update.docChanged) {
+            reportSelection(update.state);
+            if (update.docChanged || update.view.hasFocus) emitCursorSync(update.view);
+          }
           if (update.docChanged || update.selectionSet || update.focusChanged) syncSlashMenu(update.view);
         }),
         EditorView.theme({
@@ -267,11 +310,12 @@ export default function CodeEditor({
     };
     let state: EditorState | null = null;
     try {
-      state = restoreEditorHistory(sessionStorage, draftId, initial.current, config);
+      state = restoreEditorHistory(sessionStorage, draftId, normalizedInitial, config);
     } catch {
       // Storage access can be unavailable; the source editor still works.
     }
     const editor = new EditorView({ parent: container.current, state: state ?? EditorState.create(config) });
+    if (normalizedInitial !== rawInitial) change.current(normalizedInitial);
     const saveHistory = () => {
       try {
         saveEditorHistory(sessionStorage, draftId, editor.state);
@@ -279,8 +323,35 @@ export default function CodeEditor({
         // A page reload must not depend on session storage being available.
       }
     };
+    let scrollSyncRaf: number | null = null;
+    const handleScroll = () => {
+      closeSlashMenu();
+      if (!syncTargetRef.current || scrollSyncRaf !== null) return;
+      if (performance.now() - lastEditAt < 250) return;
+      scrollSyncRaf = requestAnimationFrame(() => {
+        scrollSyncRaf = null;
+        const emit = syncTargetRef.current;
+        if (!emit) return;
+        const scroller = editor.scrollDOM;
+        const scrollTop = scroller.scrollTop;
+        const maxScroll = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+        const scrollRatio = maxScroll > 0 ? Math.max(0, Math.min(1, scrollTop / maxScroll)) : 0;
+        const block = editor.lineBlockAtHeight(Math.max(0, scrollTop));
+        const line = editor.state.doc.lineAt(block.from);
+        const fraction = Math.max(0, Math.min(1, (scrollTop - block.top) / Math.max(1, block.height)));
+        const ctx = computeBodyLineContext(editor.state.doc.toString(), line.number, editor.state.doc.lines);
+        emit({
+          kind: 'scroll',
+          bodyLine: ctx.inFrontmatter ? 1 : ctx.bodyLine + fraction,
+          bodyLineCount: ctx.bodyLineCount,
+          viewportRatio: 0,
+          scrollRatio,
+          atBottom: maxScroll > 0 && scrollTop >= maxScroll - 8,
+        });
+      });
+    };
     window.addEventListener('pagehide', saveHistory);
-    editor.scrollDOM.addEventListener('scroll', closeSlashMenu, { passive: true });
+    editor.scrollDOM.addEventListener('scroll', handleScroll, { passive: true });
     persistHistory.current = saveHistory;
     view.current = editor;
     reportSelection(editor.state);
@@ -288,7 +359,8 @@ export default function CodeEditor({
     observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
     return () => {
       window.removeEventListener('pagehide', saveHistory);
-      editor.scrollDOM.removeEventListener('scroll', closeSlashMenu);
+      editor.scrollDOM.removeEventListener('scroll', handleScroll);
+      if (scrollSyncRaf !== null) cancelAnimationFrame(scrollSyncRaf);
       observer.disconnect();
       setSlashMenuState(null);
       editor.destroy();

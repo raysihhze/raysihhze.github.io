@@ -70,3 +70,24 @@ test('corrupt cache entries are ignored and storage quota failures do not erase 
   storage.setItem('koharu-editor:drafts:v1', '{invalid');
   assert.deepEqual(listDrafts(storage), []);
 });
+
+test('readDraft preserves pure CRLF drafts and heals mixed CRLF+LF drafts on load', () => {
+  const storage = memoryStorage();
+  const crlfDraft: EditorDraft = {
+    id: 'crlf',
+    title: 'CRLF',
+    source: '---\r\ntitle: CRLF\r\n---\r\n第一行\r\n第二行\r\n',
+    updated: 10,
+  };
+  const mixedDraft: EditorDraft = {
+    id: 'mixed',
+    title: 'Mixed',
+    source: '---\ntitle: Mixed\n---\n第一行\r\n第二行\n第三行\r第四行',
+    updated: 11,
+  };
+  writeDraft(storage, crlfDraft);
+  writeDraft(storage, mixedDraft);
+
+  assert.equal(readDraft(storage, 'crlf')?.source, crlfDraft.source);
+  assert.equal(readDraft(storage, 'mixed')?.source, '---\ntitle: Mixed\n---\n第一行\n第二行\n第三行\n第四行');
+});

@@ -9,7 +9,7 @@ import CodeEditor, { type CodeEditorHandle } from './components/CodeEditor';
 import EditorIcon from './components/EditorIcon';
 import GitHubPublishPanel from './components/GitHubPublishPanel';
 import LinkPreviewSettings from './components/LinkPreviewSettings';
-import PreviewFrame from './components/PreviewFrame';
+import PreviewFrame, { type PreviewFrameHandle } from './components/PreviewFrame';
 import SheetHandle from './components/SheetHandle';
 import SyntaxPanel from './components/SyntaxPanel';
 import ViewSwitch from './components/ViewSwitch';
@@ -36,11 +36,13 @@ import {
   withoutImportParam,
 } from './import-source';
 import { readOGEndpoint, saveOGEndpoint } from './link-service';
+import type { PreviewSyncTarget } from './preview-sync';
 import { cancelSheetMotion, playSheetEnter, playSheetExit } from './sheet-motion';
 import { activeDraft, type DraftSummary, type EditorDraft, listDrafts, readDraft, removeDraft, writeDraft } from './storage';
 import { syntaxEntries } from './syntax';
 
 type Panel = 'drafts' | 'syntax' | 'properties' | 'copy' | 'service' | 'import' | 'publish' | null;
+const SYNC_SCROLL_STORAGE_KEY = 'koharu-editor:sync-scroll:v1';
 interface Props {
   ogEndpoint?: string;
   colophon?: EditorColophonGroup[];
@@ -88,6 +90,7 @@ export default function Editor({
   const isDesktop = useMediaQuery('(width > 800px)');
   const [previewMounted, setPreviewMounted] = useState(false);
   const [mode, setMode] = useState<'body' | 'article'>('body');
+  const [syncScroll, setSyncScroll] = useState(true);
   const [focus, setFocus] = useState(false);
   const [isDark, setIsDark] = useState(false);
   const [split, setSplit] = useState(50);
@@ -102,6 +105,9 @@ export default function Editor({
   const pendingSave = useRef<{ requestId: string; draftId: string; postId: string; source: string } | null>(null);
   const [cursor, setCursor] = useState({ line: 1, column: 1 });
   const editor = useRef<CodeEditorHandle>(null);
+  const previewFrameRef = useRef<PreviewFrameHandle>(null);
+  const syncScrollRef = useRef(syncScroll);
+  syncScrollRef.current = syncScroll;
   const importInput = useRef<HTMLInputElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const panelTrigger = useRef<HTMLElement | null>(null);
@@ -186,6 +192,7 @@ export default function Editor({
   useEffect(() => {
     try {
       setPreviewEndpoint(readOGEndpoint(localStorage, location.href) ?? ogEndpoint);
+      if (localStorage.getItem(SYNC_SCROLL_STORAGE_KEY) === 'false') setSyncScroll(false);
       setDrafts(listDrafts(localStorage));
       const previous = activeDraft(localStorage);
       if (previous) setDraft(previous);
@@ -512,6 +519,22 @@ export default function Editor({
     return getStagedImageMap();
   }, [imageRev]);
 
+  const toggleSyncScroll = () => {
+    setSyncScroll((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(SYNC_SCROLL_STORAGE_KEY, String(next));
+      } catch {
+        // Ignore storage errors in restricted contexts.
+      }
+      return next;
+    });
+  };
+
+  const handleSyncTarget = (target: PreviewSyncTarget) => {
+    if (syncScrollRef.current) previewFrameRef.current?.sync(target);
+  };
+
   const iconAction = (name: string, label: string, onClick: (event: MouseEvent<HTMLButtonElement>) => void) => (
     <button type="button" className="editor-icon-button" onClick={onClick} title={label} aria-label={label}>
       <EditorIcon name={name} />
@@ -661,6 +684,7 @@ export default function Editor({
             draftId={draft.id}
             livePreview={editorMode === 'live'}
             onSelectionChange={setCursor}
+            onSyncTarget={handleSyncTarget}
             onPasteImage={handlePasteImage}
             onChange={(source) => setDraft((previous) => ({ ...previous, source }))}
           />
@@ -711,6 +735,16 @@ export default function Editor({
               >
                 <EditorIcon name="service" />
               </button>
+              <button
+                type="button"
+                className="editor-icon-button"
+                aria-label={syncScroll ? '关闭同步跟随' : '开启同步跟随'}
+                aria-pressed={syncScroll}
+                title={syncScroll ? '同步跟随：开' : '同步跟随：关'}
+                onClick={toggleSyncScroll}
+              >
+                <EditorIcon name="sync" />
+              </button>
             </div>
             <ViewSwitch
               label="预览范围"
@@ -723,7 +757,14 @@ export default function Editor({
             />
           </div>
           {previewMounted && (
-            <PreviewFrame source={draft.source} mode={mode} ogEndpoint={previewEndpoint} stagedImages={stagedImages} />
+            <PreviewFrame
+              ref={previewFrameRef}
+              source={draft.source}
+              mode={mode}
+              syncEnabled={syncScroll}
+              ogEndpoint={previewEndpoint}
+              stagedImages={stagedImages}
+            />
           )}
         </section>
       </div>

@@ -123,10 +123,44 @@ function remarkEditorLinks(options: EditorRenderOptions) {
   };
 }
 
+const sourceLineNodeTypes = new Set([
+  'heading',
+  'paragraph',
+  'list',
+  'listItem',
+  'blockquote',
+  'code',
+  'table',
+  'tableRow',
+  'thematicBreak',
+  'math',
+  'containerDirective',
+]);
+
+function remarkSourceLines() {
+  return (tree: MarkdownRoot) => {
+    visit(tree, (node) => {
+      if (!sourceLineNodeTypes.has(node.type)) return;
+      const line = node.position?.start?.line;
+      if (typeof line !== 'number' || line < 1) return;
+      const data = (node.data ?? {}) as { hProperties?: Record<string, unknown> };
+      node.data = {
+        ...data,
+        hProperties: {
+          ...data.hProperties,
+          'data-source-line': String(line),
+        },
+      };
+    });
+  };
+}
+
 function remarkCodeMeta() {
   return (tree: MarkdownRoot) => {
     visit(tree, 'code', (node) => {
-      if (node.meta) node.data = { ...node.data, hProperties: { 'data-editor-meta': node.meta } };
+      if (!node.meta) return;
+      const data = (node.data ?? {}) as { hProperties?: Record<string, unknown> };
+      node.data = { ...data, hProperties: { ...data.hProperties, 'data-editor-meta': node.meta } };
     });
   };
 }
@@ -155,6 +189,18 @@ async function highlightCode(tree: HastRoot, options: EditorRenderOptions) {
     const meta = String(code.properties['data-editor-meta'] ?? code.properties.dataEditorMeta ?? '');
     delete code.properties['data-editor-meta'];
     delete code.properties.dataEditorMeta;
+    const sourceLine = String(
+      node.properties['data-source-line'] ??
+        node.properties.dataSourceLine ??
+        code.properties['data-source-line'] ??
+        code.properties.dataSourceLine ??
+        '',
+    );
+    delete code.properties['data-source-line'];
+    delete code.properties.dataSourceLine;
+    if (sourceLine && !node.properties['data-source-line']) {
+      node.properties['data-source-line'] = sourceLine;
+    }
     if (language === 'mermaid') {
       node.properties.className = ['mermaid'];
       node.properties['data-language'] = 'mermaid';
@@ -186,6 +232,7 @@ async function highlightCode(tree: HastRoot, options: EditorRenderOptions) {
         {
           pre(pre) {
             pre.properties['data-language'] = language;
+            if (sourceLine) pre.properties['data-source-line'] = sourceLine;
           },
         },
       ],
@@ -247,6 +294,7 @@ export async function renderEditorMarkdown(source: string, options: EditorRender
   const pipeline = processor
     .use(remarkEditorLinks, options)
     .use(remarkCodeMeta)
+    .use(remarkSourceLines)
     .use(remarkRehype, { allowDangerousHtml: true })
     .use(rehypeRaw)
     .use(rehypeSlug)

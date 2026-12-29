@@ -162,7 +162,9 @@
 .editor-icon-button:active {
   scale: 0.96;
 }
-.editor-button[aria-pressed="true"] {
+.editor-button[aria-pressed="true"],
+.editor-icon-button[aria-pressed="true"],
+.editor-preview-tools .editor-icon-button[aria-pressed="true"] {
   background: hsl(var(--primary) / 0.12);
   color: hsl(var(--primary));
 }
