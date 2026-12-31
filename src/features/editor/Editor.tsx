@@ -973,9 +973,9 @@ export default function Editor({
               <button
                 type="button"
                 className="editor-icon-button"
-                aria-label={previewParticles ? '关闭新增文字粒子聚合' : '开启新增文字粒子聚合'}
+                aria-label={previewParticles ? '关闭文字粒子动效' : '开启文字粒子动效'}
                 aria-pressed={previewParticles}
-                title={previewParticles ? '文字粒子聚合已开启（点击关闭）' : '文字粒子聚合已关闭（点击开启）'}
+                title={previewParticles ? '文字粒子动效已开启（打字聚合 / 删字碎散）' : '文字粒子动效已关闭（点击开启）'}
                 onClick={togglePreviewParticles}
               >
                 <EditorIcon name="sparkles" />

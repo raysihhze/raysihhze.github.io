@@ -14,7 +14,8 @@ import { createEditorRenderer } from './browser-worker';
 import { parseEditorDocument } from './document';
 import { rewriteStagedImageUrls } from './image-store';
 import { enhanceEditorPreview, type PreviewUiState } from './preview-enhance';
-import { classifyPreviewReveal } from './preview-ink-diff';
+import { diffPreviewInk } from './preview-ink-diff';
+import { collectVisibleTextNodes, extractVisiblePreviewText, unwrapRevealSpans, wrapTextRange } from './preview-ink-dom';
 import { createPreviewParticleEngine, type PreviewParticleEngine } from './preview-particles';
 import {
   computePreviewScrollTop,
@@ -82,77 +83,6 @@ function readScrollMetrics(contentTop: number, contentBottom: number): PreviewSc
   const viewportHeight = window.innerHeight;
   const maxScroll = Math.max(0, document.documentElement.scrollHeight - viewportHeight);
   return { contentTop, contentBottom, viewportHeight, maxScroll };
-}
-
-function isInsideHiddenPreviewRegion(node: Node, root: HTMLElement): boolean {
-  const directParent = node.parentElement;
-  if (directParent instanceof HTMLDetailsElement && !directParent.open) return true;
-  let current: Element | null = directParent;
-  while (current && current !== root) {
-    if (current.matches('script, style, svg, math, .katex, [hidden], .tab-panel:not(.active)')) {
-      return true;
-    }
-    const parent = current.parentElement;
-    if (parent instanceof HTMLDetailsElement && !parent.open && current.tagName !== 'SUMMARY') {
-      return true;
-    }
-    current = parent;
-  }
-  return false;
-}
-
-function collectVisibleTextNodes(root: HTMLElement): Text[] {
-  const nodes: Text[] = [];
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
-    acceptNode(node) {
-      if (!node.nodeValue || isInsideHiddenPreviewRegion(node, root)) return NodeFilter.FILTER_REJECT;
-      return NodeFilter.FILTER_ACCEPT;
-    },
-  });
-  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    nodes.push(node as Text);
-  }
-  return nodes;
-}
-
-function wrapInsertedRange(nodes: Text[], from: number, to: number, className: string): HTMLSpanElement[] {
-  const spans: HTMLSpanElement[] = [];
-  let offset = 0;
-  for (const node of nodes) {
-    const length = node.nodeValue?.length ?? 0;
-    const nodeStart = offset;
-    const nodeEnd = offset + length;
-    offset = nodeEnd;
-    if (nodeEnd <= from || nodeStart >= to) continue;
-    const localStart = Math.max(0, from - nodeStart);
-    const localEnd = Math.min(length, to - nodeStart);
-    if (localStart >= localEnd) continue;
-    if (localEnd < length) node.splitText(localEnd);
-    const target = localStart > 0 ? node.splitText(localStart) : node;
-    const span = document.createElement('span');
-    span.className = className;
-    span.dataset.inkReveal = 'true';
-    target.parentNode?.insertBefore(span, target);
-    span.appendChild(target);
-    spans.push(span);
-  }
-  return spans;
-}
-
-function unwrapRevealSpans(spans: HTMLSpanElement[]): void {
-  const parents = new Set<Node>();
-  for (const span of spans) {
-    if (!span.isConnected || !span.parentNode) continue;
-    const parent = span.parentNode;
-    while (span.firstChild) {
-      parent.insertBefore(span.firstChild, span);
-    }
-    parent.removeChild(span);
-    parents.add(parent);
-  }
-  for (const parent of parents) {
-    parent.normalize();
-  }
 }
 
 export default function PreviewSurface({ config, author }: Props) {
@@ -266,14 +196,49 @@ export default function PreviewSurface({ config, author }: Props) {
         if (message.stagedImages && typeof message.stagedImages === 'object') {
           html = rewriteStagedImageUrls(html, message.stagedImages as Record<string, string>);
         }
+        const nextMode = message.mode === 'article' ? 'article' : 'body';
+        const nextParticles = message.particles === true;
+        const nextDraftId = typeof message.draftId === 'string' ? message.draftId : '';
+        const currentNode = container.current;
+        if (
+          currentNode &&
+          nextParticles &&
+          !isMotionDisabled() &&
+          latestMetaRef.current.draftId === nextDraftId &&
+          latestMetaRef.current.mode === nextMode &&
+          prevBaselineRef.current.draftId === nextDraftId &&
+          prevBaselineRef.current.mode === nextMode
+        ) {
+          const prevNodes = collectVisibleTextNodes(currentNode);
+          const livePrevText = prevNodes.map((textNode) => textNode.nodeValue ?? '').join('');
+          prevBaselineRef.current = { draftId: nextDraftId, mode: nextMode, text: livePrevText };
+          const nextText = extractVisiblePreviewText(html, uiState.current);
+          const preDiff = diffPreviewInk(livePrevText, nextText);
+          if (preDiff.deleted.mode === 'particles' && preDiff.deleted.range) {
+            const spans = wrapTextRange(
+              prevNodes,
+              preDiff.deleted.range.from,
+              preDiff.deleted.range.to,
+              'preview-ink-dissolve-probe',
+            );
+            const dark = document.documentElement.classList.contains('dark');
+            for (const span of spans) {
+              particleEngineRef.current?.spawnForElement(span, dark, {
+                mode: 'dissolve',
+                viewportTopDoc: window.scrollY,
+              });
+            }
+            unwrapRevealSpans(spans);
+          }
+        }
         setPreview({
           html,
           data: parsed.data,
           headings: result.headings,
-          mode: message.mode === 'article' ? 'article' : 'body',
+          mode: nextMode,
           overscroll: message.overscroll === true,
-          particles: message.particles === true,
-          draftId: typeof message.draftId === 'string' ? message.draftId : '',
+          particles: nextParticles,
+          draftId: nextDraftId,
           version,
         });
         setError(parsed.error ?? '');
@@ -331,18 +296,22 @@ export default function PreviewSurface({ config, author }: Props) {
         return;
       }
 
-      const diff = classifyPreviewReveal(prev.text, currText);
+      const diff = diffPreviewInk(prev.text, currText).inserted;
       if (diff.mode === 'none' || !diff.range) return;
 
       const className = diff.mode === 'particles' ? 'preview-ink-particle-text' : 'preview-ink-soft-fade';
-      const spans = wrapInsertedRange(nodes, diff.range.from, diff.range.to, className);
+      const spans = wrapTextRange(nodes, diff.range.from, diff.range.to, className);
       if (spans.length === 0) return;
 
       activeSpans = spans;
       if (diff.mode === 'particles') {
         const dark = document.documentElement.classList.contains('dark');
         for (const span of spans) {
-          const spawned = particleEngineRef.current?.spawnForElement(span, dark, targetScrollTop) ?? false;
+          const spawned =
+            particleEngineRef.current?.spawnForElement(span, dark, {
+              mode: 'coalesce',
+              viewportTopDoc: targetScrollTop,
+            }) ?? false;
           if (!spawned) {
             span.classList.remove('preview-ink-particle-text');
             span.classList.add('preview-ink-soft-fade');

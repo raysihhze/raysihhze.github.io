@@ -10,13 +10,22 @@ const DARK_PRISM_COLORS = ['#38bdf8', '#818cf8', '#f472b6', '#fbbf24'] as const;
 const LIGHT_CORE_COLORS = ['#0f172a', '#334155'] as const;
 const LIGHT_PRISM_COLORS = ['#0284c7', '#4f46e5', '#db2777', '#d97706'] as const;
 
+export type ParticleBurstMode = 'coalesce' | 'dissolve';
+
+export interface SpawnParticleOptions {
+  mode?: ParticleBurstMode;
+  viewportTopDoc?: number;
+}
+
 interface Particle {
+  mode: ParticleBurstMode;
   tx: number;
   tyDoc: number;
   ox: number;
   oy: number;
   swirlX: number;
   swirlY: number;
+  driftY: number;
   start: number;
   delay: number;
   duration: number;
@@ -40,7 +49,7 @@ interface LineSegment {
 }
 
 export interface PreviewParticleEngine {
-  spawnForElement: (el: HTMLElement, dark: boolean, viewportTopDoc?: number) => boolean;
+  spawnForElement: (el: HTMLElement, dark: boolean, options?: SpawnParticleOptions) => boolean;
   clear: () => void;
   destroy: () => void;
 }
@@ -174,8 +183,25 @@ export function createPreviewParticleEngine(canvas: HTMLCanvasElement): PreviewP
       let x: number;
       let y: number;
       let alpha: number;
+      let radius = p.radius;
 
-      if (elapsed < 0) {
+      if (p.mode === 'dissolve') {
+        if (elapsed < 0) {
+          x = p.tx;
+          y = p.tyDoc - scrollY;
+          alpha = 0.94;
+        } else {
+          const t = Math.min(1, elapsed / p.duration);
+          if (t >= 1) continue;
+          const scatter = 1 - (1 - t) ** 3;
+          const curl = Math.sin(t * Math.PI);
+          const lift = t * t;
+          x = p.tx + p.ox * scatter + p.swirlX * curl;
+          y = p.tyDoc - scrollY + p.oy * scatter + p.driftY * lift + p.swirlY * curl;
+          alpha = t < 0.1 ? 0.94 : 0.94 * (1 - (t - 0.1) / 0.9) ** 1.55;
+          radius = p.radius * (1 - 0.45 * t);
+        }
+      } else if (elapsed < 0) {
         x = p.tx + p.ox + p.swirlX;
         y = p.tyDoc - scrollY + p.oy + p.swirlY;
         alpha = 0.18;
@@ -199,7 +225,7 @@ export function createPreviewParticleEngine(canvas: HTMLCanvasElement): PreviewP
       ctx.globalAlpha = alpha;
       ctx.fillStyle = p.color;
       ctx.beginPath();
-      ctx.arc(x, y, p.radius, 0, TWO_PI);
+      ctx.arc(x, y, radius, 0, TWO_PI);
       ctx.fill();
 
       particles[write] = p;
@@ -278,8 +304,9 @@ export function createPreviewParticleEngine(canvas: HTMLCanvasElement): PreviewP
   window.addEventListener('resize', resize, { passive: true });
 
   return {
-    spawnForElement(el, dark, viewportTopDoc) {
+    spawnForElement(el, dark, options) {
       if (destroyed || !ctx || !scratchCtx) return false;
+      const mode: ParticleBurstMode = options?.mode ?? 'coalesce';
       const text = el.textContent ?? '';
       const totalChars = text.replace(/\s+/g, '').length;
       if (totalChars === 0) return false;
@@ -291,7 +318,7 @@ export function createPreviewParticleEngine(canvas: HTMLCanvasElement): PreviewP
       if (segments.length === 0) return false;
 
       const scrollY = window.scrollY;
-      const viewTop = viewportTopDoc ?? scrollY;
+      const viewTop = options?.viewportTopDoc ?? scrollY;
       const step = totalChars > 14 ? 3 : 2;
       const samples: PixelSample[] = [];
 
@@ -312,19 +339,26 @@ export function createPreviewParticleEngine(canvas: HTMLCanvasElement): PreviewP
         const sample = samples[Math.floor(i * stride)];
         if (!sample) continue;
         const angle = Math.random() * TWO_PI;
-        const dist = 8 + Math.random() * 14;
-        const swirlMag = (Math.random() < 0.5 ? -1 : 1) * (3 + Math.random() * 4.5);
+        const isDissolve = mode === 'dissolve';
+        const dist = isDissolve ? 10 + Math.random() * 16 : 8 + Math.random() * 14;
+        const swirlMag = (Math.random() < 0.5 ? -1 : 1) * (isDissolve ? 3.5 + Math.random() * 5 : 3 + Math.random() * 4.5);
+        const horizontalRatio = Math.min(1, Math.max(0, sample.px) / Math.max(1, sample.segWidth));
+        const delay = isDissolve
+          ? (1 - horizontalRatio) * 36 + Math.random() * 18
+          : Math.min(55, horizontalRatio * 45) + Math.random() * 16;
         particles.push({
+          mode,
           tx: sample.tx,
           tyDoc: sample.tyDoc,
           ox: Math.cos(angle) * dist,
           oy: Math.sin(angle) * dist,
           swirlX: -Math.sin(angle) * swirlMag,
           swirlY: Math.cos(angle) * swirlMag,
+          driftY: isDissolve ? -(7 + Math.random() * 13) : 0,
           start: now,
-          delay: Math.min(55, (Math.max(0, sample.px) / Math.max(1, sample.segWidth)) * 45) + Math.random() * 16,
-          duration: 270 + Math.random() * 75,
-          radius: 0.85 + Math.random() * 0.7,
+          delay,
+          duration: isDissolve ? 300 + Math.random() * 90 : 270 + Math.random() * 75,
+          radius: 0.85 + Math.random() * (isDissolve ? 0.72 : 0.7),
           color: pickColor(dark),
         });
       }
