@@ -2185,9 +2185,9 @@
 @media (prefers-reduced-motion: no-preference) {
   html:not([data-motion="reduced"], .motion-off) .editor-code .cm-editor:not(.cm-no-caret-anim) .cm-cursor {
     transition:
-      left 85ms cubic-bezier(0.22, 1, 0.36, 1),
-      top 100ms cubic-bezier(0.22, 1, 0.36, 1),
-      height 90ms cubic-bezier(0.22, 1, 0.36, 1);
+      left 115ms cubic-bezier(0.22, 1, 0.36, 1),
+      top 130ms cubic-bezier(0.22, 1, 0.36, 1),
+      height 110ms cubic-bezier(0.22, 1, 0.36, 1);
     will-change: left, top;
   }
 }

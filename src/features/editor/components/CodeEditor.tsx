@@ -123,7 +123,6 @@ export default function CodeEditor({
     container.current.dataset.draftId = draftId;
     let lastEditAt = 0;
     let pointerDown = false;
-    let isComposing = false;
     let caretAnimTimer: number | null = null;
     let typewriterRaf: number | null = null;
     let typewriterTarget = 0;
@@ -145,7 +144,7 @@ export default function CodeEditor({
       if (ms !== undefined) {
         caretAnimTimer = window.setTimeout(() => {
           caretAnimTimer = null;
-          if (!pointerDown && !isComposing) editorViewInstance?.dom.classList.remove('cm-no-caret-anim');
+          if (!pointerDown) editorViewInstance?.dom.classList.remove('cm-no-caret-anim');
         }, ms);
       }
     };
@@ -356,7 +355,7 @@ export default function CodeEditor({
             reportSelection(update.state);
             if (update.docChanged || update.view.hasFocus) {
               emitCursorSync(update.view);
-              if (!pointerDown && !isComposing && !isMotionDisabled()) {
+              if (!pointerDown && !isMotionDisabled()) {
                 scheduleTypewriterScroll(update.view);
               }
             }
@@ -402,7 +401,8 @@ export default function CodeEditor({
     };
     let scrollSyncRaf: number | null = null;
     const handleScroll = () => {
-      suppressCaretAnim(120);
+      // Only suppress caret animation on manual scroll, never while typing or typewriter-gliding.
+      if (typewriterRaf === null && performance.now() - lastEditAt >= 180) suppressCaretAnim(120);
       closeSlashMenu();
       if (!syncTargetRef.current || scrollSyncRaf !== null) return;
       if (performance.now() - lastEditAt < 250) return;
@@ -436,15 +436,12 @@ export default function CodeEditor({
     const handlePointerUp = () => {
       if (!pointerDown) return;
       pointerDown = false;
-      if (!isComposing && caretAnimTimer === null) editor.dom.classList.remove('cm-no-caret-anim');
-    };
-    const handleCompositionStart = () => {
-      isComposing = true;
-      suppressCaretAnim();
+      if (caretAnimTimer === null) editor.dom.classList.remove('cm-no-caret-anim');
     };
     const handleCompositionEnd = () => {
-      isComposing = false;
-      if (!pointerDown && caretAnimTimer === null) editor.dom.classList.remove('cm-no-caret-anim');
+      if (!pointerDown && !isMotionDisabled()) {
+        requestAnimationFrame(() => scheduleTypewriterScroll(editor));
+      }
     };
     window.addEventListener('pagehide', saveHistory);
     window.addEventListener('pointerup', handlePointerUp);
@@ -453,7 +450,6 @@ export default function CodeEditor({
     editor.scrollDOM.addEventListener('pointerdown', handlePointerDown, { passive: true });
     editor.scrollDOM.addEventListener('wheel', cancelTypewriter, { passive: true });
     editor.scrollDOM.addEventListener('touchstart', cancelTypewriter, { passive: true });
-    editor.contentDOM.addEventListener('compositionstart', handleCompositionStart);
     editor.contentDOM.addEventListener('compositionend', handleCompositionEnd);
     persistHistory.current = saveHistory;
     view.current = editor;
@@ -468,7 +464,6 @@ export default function CodeEditor({
       editor.scrollDOM.removeEventListener('pointerdown', handlePointerDown);
       editor.scrollDOM.removeEventListener('wheel', cancelTypewriter);
       editor.scrollDOM.removeEventListener('touchstart', cancelTypewriter);
-      editor.contentDOM.removeEventListener('compositionstart', handleCompositionStart);
       editor.contentDOM.removeEventListener('compositionend', handleCompositionEnd);
       if (caretAnimTimer !== null) window.clearTimeout(caretAnimTimer);
       cancelTypewriter();
