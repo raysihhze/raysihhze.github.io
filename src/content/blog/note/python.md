@@ -1,11 +1,11 @@
 ---
 title: 智能体核心技术(python)
 date: 2026-12-29 12:00:00
-tags: [ py ]
+tags: [ 串讲 ]
 categories: [ 技术 ]
 description: 对python的相关总结
 link: python
-updated: 2026-12-29 21:22:10
+updated: 2026-12-31 14:32:05
 ---
 
 # [1.Python基础]{.pink}
@@ -183,6 +183,22 @@ GIL 长期以来都是 Python 在高性能服务端和计算密集型场景里�
 2.内存占用增加,没有锁后,为了减少多线程之间相互抢资源,
 所以直接把资源持久化(不释放)
 ```
+
+---
+
+
+# [2.非Python基础]{.pink}
+## [异步]{.yellow}
+- async 用于创建异步函数
+- await 等待时释放当前协程的执行权
+
+
+## [web框架]{.yellow}
+FastAPI\
+
+
+
+
 
 
 
