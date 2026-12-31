@@ -8,9 +8,16 @@ export interface EditorDraft {
   filename?: string;
   /** Same-origin `.md` path the draft was copied from, used to offer the existing copy on re-import. */
   importedFrom?: string;
+  repoPath?: string;
+  publishedSource?: string;
+  publishedAt?: number;
+  publishedAsDraft?: boolean;
+  commitSha?: string;
 }
 
-export type DraftSummary = Omit<EditorDraft, 'source'>;
+export type DraftSummary = Omit<EditorDraft, 'source' | 'publishedSource'> & {
+  hasPendingChanges?: boolean;
+};
 const indexKey = 'koharu-editor:drafts:v1';
 const activeKey = 'koharu-editor:active:v1';
 const draftKey = (id: string) => `koharu-editor:draft:${id}`;
@@ -33,16 +40,33 @@ export function readDraft(storage: Storage, id: string): EditorDraft | null {
     const draft = JSON.parse(storage.getItem(draftKey(id)) ?? 'null');
     if (draft?.id !== id || typeof draft.source !== 'string') return null;
     const source = normalizeMixedLineEndings(draft.source);
-    return source === draft.source ? draft : { ...draft, source };
+    const publishedSource =
+      typeof draft.publishedSource === 'string' ? normalizeMixedLineEndings(draft.publishedSource) : undefined;
+    if (source === draft.source && publishedSource === draft.publishedSource) return draft;
+    const next: EditorDraft = { ...draft, source };
+    if (publishedSource !== undefined) next.publishedSource = publishedSource;
+    return next;
   } catch {
     return null;
   }
 }
 
+export function readAllDrafts(storage: Storage): EditorDraft[] {
+  const drafts: EditorDraft[] = [];
+  for (const entry of listDrafts(storage)) {
+    const full = readDraft(storage, entry.id);
+    if (full) drafts.push(full);
+  }
+  return drafts;
+}
+
 export function writeDraft(storage: Storage, draft: EditorDraft): void {
-  const { source, ...summary } = draft;
+  const { source, publishedSource, ...rest } = draft;
+  const summary: DraftSummary =
+    publishedSource !== undefined ? { ...rest, hasPendingChanges: source !== publishedSource } : { ...rest };
+  const record: EditorDraft = publishedSource !== undefined ? { ...rest, source, publishedSource } : { ...rest, source };
   const index = listDrafts(storage).filter((entry) => entry.id !== draft.id);
-  storage.setItem(draftKey(draft.id), JSON.stringify({ ...summary, source }));
+  storage.setItem(draftKey(draft.id), JSON.stringify(record));
   storage.setItem(indexKey, JSON.stringify([summary, ...index]));
   storage.setItem(activeKey, draft.id);
 }

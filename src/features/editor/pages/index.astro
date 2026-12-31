@@ -7,6 +7,7 @@ import { getPostSourcePath } from '@lib/content/post-source';
 import { encodeSlug } from '@lib/route';
 import { defaultLocale, localizedPath } from '@/i18n';
 import { buildEditorColophon } from '../colophon-dictionary';
+import type { PublishedPostInfo } from '../document-records';
 import Editor from '../Editor';
 import '@styles/index.css';
 import '../editor.css';
@@ -20,10 +21,20 @@ const { categories } = await getCategoryList(defaultLocale);
 const categorySet = new Set<string>([...Object.keys(categoryMap), ...categories.map((c) => c.name)]);
 const availableCategories = [...categorySet];
 const postPathMap: Record<string, string> = {};
+const publishedPosts: PublishedPostInfo[] = [];
 for (const post of posts) {
   if (!post.filePath) continue;
-  const sourcePath = getPostSourcePath(localizedPath(`/post/${encodeSlug(getPostSlug(post))}`, defaultLocale));
-  postPathMap[sourcePath] = post.filePath.replaceAll('\\', '/');
+  const link = getPostSlug(post);
+  const sourcePath = getPostSourcePath(localizedPath(`/post/${encodeSlug(link)}`, defaultLocale));
+  const repoPath = post.filePath.replaceAll('\\', '/');
+  postPathMap[sourcePath] = repoPath;
+  publishedPosts.push({
+    title: post.data.title,
+    link,
+    date: post.data.date ? post.data.date.toISOString() : '',
+    sourcePath,
+    repoPath,
+  });
 }
 ---
 <!doctype html>
@@ -48,6 +59,7 @@ for (const post of posts) {
       availableCategories={availableCategories}
       categoryMap={categoryMap}
       postPathMap={postPathMap}
+      publishedPosts={publishedPosts}
     />
     <noscript>写作室需要 JavaScript 才能编辑和实时预览。</noscript>
   </body>

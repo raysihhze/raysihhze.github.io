@@ -16,7 +16,7 @@ interface Props {
   isUpdate: boolean;
   existingRepoPath?: string;
   categoryMap?: Record<string, string>;
-  onPublished: (result: AtomicPublishResult) => void;
+  onPublished: (result: AtomicPublishResult, meta: { publishAsDraft: boolean }) => void;
 }
 
 export default function GitHubPublishPanel({ source, isUpdate, existingRepoPath, categoryMap, onPublished }: Props) {
@@ -100,7 +100,7 @@ export default function GitHubPublishPanel({ source, isUpdate, existingRepoPath,
       );
       await clearStagedImages(imageUploads.map((img) => img.publicPath));
       setPublished(result);
-      onPublished(result);
+      onPublished(result, { publishAsDraft });
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : '发布失败，请检查网络或 Token 权限。');
     } finally {

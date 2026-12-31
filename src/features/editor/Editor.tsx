@@ -22,13 +22,20 @@ import {
   updateEditorList,
   updateEditorProperty,
 } from './document';
+import {
+  getDraftSyncStatus,
+  isUntouchedStarterSource,
+  type PublishedPostInfo,
+  type PublishedRecordItem,
+  partitionDocumentRecords,
+  reconcileDrafts,
+} from './document-records';
 import { clearEditorHistory } from './editor-history';
 import { type EditorFormat, toolbarFormats } from './formatting';
 import { slugifyPostLink } from './github-publish';
 import { getStagedImageMap, hydrateStagedImages, stagePastedImage } from './image-store';
 import {
   fetchMarkdownSource,
-  findImportedDraft,
   IMPORT_PARAM,
   importFilename,
   MAX_MARKDOWN_BYTES,
@@ -38,7 +45,8 @@ import {
 import { readOGEndpoint, saveOGEndpoint } from './link-service';
 import type { PreviewSyncTarget } from './preview-sync';
 import { cancelSheetMotion, playSheetEnter, playSheetExit } from './sheet-motion';
-import { activeDraft, type DraftSummary, type EditorDraft, listDrafts, readDraft, removeDraft, writeDraft } from './storage';
+import { normalizeMixedLineEndings } from './source-edit';
+import { activeDraft, type EditorDraft, readAllDrafts, readDraft, removeDraft, writeDraft } from './storage';
 import { syntaxEntries } from './syntax';
 
 type Panel = 'drafts' | 'syntax' | 'properties' | 'copy' | 'service' | 'import' | 'publish' | null;
@@ -50,6 +58,7 @@ interface Props {
   availableCategories?: string[];
   categoryMap?: Record<string, string>;
   postPathMap?: Record<string, string>;
+  publishedPosts?: PublishedPostInfo[];
 }
 
 const draftTime = new Intl.DateTimeFormat('zh-CN', {
@@ -59,9 +68,29 @@ const draftTime = new Intl.DateTimeFormat('zh-CN', {
   minute: '2-digit',
 });
 
+const publishedDate = new Intl.DateTimeFormat('zh-CN', {
+  year: 'numeric',
+  month: 'numeric',
+  day: 'numeric',
+});
+
 function formatDraftTime(updated: number) {
   // Stored drafts are untrusted; an out-of-range timestamp makes Intl throw and would unmount the editor.
   return Number.isNaN(new Date(updated).getTime()) ? '时间未知' : draftTime.format(updated);
+}
+
+function formatPublishedDate(updated: number) {
+  return !updated || Number.isNaN(new Date(updated).getTime()) ? '' : publishedDate.format(updated);
+}
+
+function shouldSkipPersist(value: EditorDraft) {
+  return isUntouchedStarterSource(value.source) && !value.repoPath && !value.importedFrom && !value.filename;
+}
+
+function findMatchingLocalDraft(drafts: readonly EditorDraft[], sourcePath: string, repoPath?: string): EditorDraft | null {
+  const matches = drafts.filter((entry) => entry.importedFrom === sourcePath || (repoPath && entry.repoPath === repoPath));
+  if (!matches.length) return null;
+  return matches.reduce((best, entry) => (entry.updated > best.updated ? entry : best));
 }
 
 function createDraft(source = createEditorSource(), filename?: string, importedFrom?: string): EditorDraft {
@@ -75,10 +104,11 @@ export default function Editor({
   availableCategories = [],
   categoryMap = {},
   postPathMap = {},
+  publishedPosts = [],
 }: Props) {
   const [previewEndpoint, setPreviewEndpoint] = useState(ogEndpoint);
   const [draft, setDraft] = useState<EditorDraft>(() => createDraft());
-  const [drafts, setDrafts] = useState<DraftSummary[]>([]);
+  const [allDrafts, setAllDrafts] = useState<EditorDraft[]>([]);
   const [initialized, setInitialized] = useState(false);
   const [panel, setPanel] = useState<Panel>(null);
   const shownPanel = useRetainedValue(panel);
@@ -98,7 +128,7 @@ export default function Editor({
   const [error, setError] = useState('');
   const [cms, setCMS] = useState<{ origin: string; postId: string } | null>(null);
   const [saving, setSaving] = useState(false);
-  const [importOffer, setImportOffer] = useState<{ path: string; draft: DraftSummary } | null>(null);
+  const [importOffer, setImportOffer] = useState<{ path: string; draft: EditorDraft } | null>(null);
   const [importFailure, setImportFailure] = useState<{ path: string; message: string } | null>(null);
   const [importing, setImporting] = useState(false);
   const importFromBlog = useRef<(path: string) => Promise<void>>(async () => {});
@@ -108,6 +138,10 @@ export default function Editor({
   const previewFrameRef = useRef<PreviewFrameHandle>(null);
   const syncScrollRef = useRef(syncScroll);
   syncScrollRef.current = syncScroll;
+  const publishedPostsRef = useRef(publishedPosts);
+  publishedPostsRef.current = publishedPosts;
+  const postPathMapRef = useRef(postPathMap);
+  postPathMapRef.current = postPathMap;
   const importInput = useRef<HTMLInputElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const panelTrigger = useRef<HTMLElement | null>(null);
@@ -116,8 +150,18 @@ export default function Editor({
   const current = useRef(draft);
   current.current = draft;
   const starterDraft = useRef(draft);
+  const skipNextAutosaveRef = useRef<EditorDraft | null>(draft);
   const parsed = useMemo(() => parseEditorDocument(draft.source), [draft.source]);
   const articleTitle = typeof parsed.data.title === 'string' && parsed.data.title.trim() ? parsed.data.title : '未命名文章';
+  const effectiveDrafts = useMemo(() => {
+    const hasActive = allDrafts.some((entry) => entry.id === draft.id);
+    if (hasActive) return allDrafts.map((entry) => (entry.id === draft.id ? draft : entry));
+    return shouldSkipPersist(draft) ? allDrafts : [draft, ...allDrafts];
+  }, [allDrafts, draft]);
+  const docRecords = useMemo(
+    () => partitionDocumentRecords(effectiveDrafts, publishedPosts, draft.id),
+    [effectiveDrafts, publishedPosts, draft.id],
+  );
 
   useEffect(() => {
     const root = document.documentElement;
@@ -190,12 +234,80 @@ export default function Editor({
   }, [isDesktop, tab]);
 
   useEffect(() => {
+    let keptDrafts: EditorDraft[] = [];
     try {
       setPreviewEndpoint(readOGEndpoint(localStorage, location.href) ?? ogEndpoint);
       if (localStorage.getItem(SYNC_SCROLL_STORAGE_KEY) === 'false') setSyncScroll(false);
-      setDrafts(listDrafts(localStorage));
+      const stored = readAllDrafts(localStorage);
       const previous = activeDraft(localStorage);
-      if (previous) setDraft(previous);
+      const reconciled = reconcileDrafts(stored, publishedPostsRef.current, previous?.id);
+      if (reconciled.changed) {
+        for (const id of reconciled.removedIds) {
+          removeDraft(localStorage, id);
+          try {
+            clearEditorHistory(sessionStorage, id);
+          } catch {
+            // Browser restrictions can block access to optional history storage.
+          }
+        }
+        const previousById = new Map(stored.map((item) => [item.id, item]));
+        for (const entry of reconciled.kept) {
+          if (entry.id !== previous?.id && previousById.get(entry.id)?.repoPath !== entry.repoPath) {
+            writeDraft(localStorage, entry);
+          }
+        }
+        const keptActive = previous ? reconciled.kept.find((entry) => entry.id === previous.id) : undefined;
+        if (keptActive) writeDraft(localStorage, keptActive);
+      }
+      keptDrafts = reconciled.kept;
+      setAllDrafts(reconciled.kept);
+      const nextActive = previous ? reconciled.kept.find((entry) => entry.id === previous.id) : null;
+      if (nextActive) {
+        current.current = nextActive;
+        skipNextAutosaveRef.current = nextActive;
+        setDraft(nextActive);
+      }
+      // Background-hydrate `publishedSource` for legacy drafts matching live posts so unchanged copies auto-sync out of 草稿箱.
+      const legacyToVerify = reconciled.kept
+        .filter((entry) => entry.repoPath && entry.publishedSource === undefined && !entry.publishedAsDraft)
+        .map((entry) => ({
+          id: entry.id,
+          post: publishedPostsRef.current.find(
+            (post) => post.repoPath.replaceAll('\\', '/').replace(/^\/+/, '') === entry.repoPath,
+          ),
+        }))
+        .filter((item): item is { id: string; post: PublishedPostInfo } => Boolean(item.post));
+      if (legacyToVerify.length > 0) {
+        void Promise.allSettled(
+          legacyToVerify.map(async ({ id, post }) => {
+            const liveSource = normalizeMixedLineEndings(await fetchMarkdownSource(post.sourcePath));
+            const latest = readDraft(localStorage, id);
+            if (!latest || latest.publishedSource !== undefined) return;
+            const hydrated: EditorDraft = {
+              ...latest,
+              publishedSource: liveSource,
+              publishedAt: latest.publishedAt ?? (Date.parse(post.date) || latest.updated),
+            };
+            const activeBefore = activeDraft(localStorage)?.id;
+            writeDraft(localStorage, hydrated);
+            if (activeBefore && activeBefore !== id) {
+              const prevActive = readDraft(localStorage, activeBefore);
+              if (prevActive) writeDraft(localStorage, prevActive);
+            }
+            if (current.current.id === id) {
+              const syncedCurrent: EditorDraft = {
+                ...current.current,
+                publishedSource: liveSource,
+                publishedAt: hydrated.publishedAt,
+              };
+              current.current = syncedCurrent;
+              skipNextAutosaveRef.current = syncedCurrent;
+              setDraft(syncedCurrent);
+            }
+            setAllDrafts(readAllDrafts(localStorage));
+          }),
+        );
+      }
     } catch {
       setError('浏览器存储不可用，请及时复制或下载文章。');
     }
@@ -204,17 +316,17 @@ export default function Editor({
     if (requested !== null) {
       history.replaceState(history.state, '', withoutImportParam(location.href));
       const path = parseImportSource(requested, location.origin);
-      let existing: DraftSummary | null = null;
-      try {
-        existing = path ? findImportedDraft(listDrafts(localStorage), path) : null;
-      } catch {
-        // Without storage there is no earlier copy to offer; import directly.
-      }
+      const existing = path ? findMatchingLocalDraft(keptDrafts, path, postPathMapRef.current[path]) : null;
       if (!path) setError('只能导入本站文章的 Markdown 原文，链接中的地址无效。');
-      else if (existing) {
+      else if (existing && getDraftSyncStatus(existing) !== 'synced') {
         setImportOffer({ path, draft: existing });
         setPanelSession((value) => value + 1);
         setPanel('import');
+      } else if (existing) {
+        current.current = existing;
+        skipNextAutosaveRef.current = existing;
+        setDraft(existing);
+        setStatus('已发布 · 已同步');
       } else void importFromBlog.current(path);
     }
     const receive = (event: MessageEvent) => {
@@ -253,7 +365,7 @@ export default function Editor({
         setDraft(opened);
         try {
           writeDraft(localStorage, opened);
-          setDrafts(listDrafts(localStorage));
+          setAllDrafts(readAllDrafts(localStorage));
         } catch {
           setError('浏览器草稿保存失败，请及时复制或下载；刷新可能丢失未保存的修改。');
         }
@@ -288,12 +400,26 @@ export default function Editor({
 
   useEffect(() => {
     if (!initialized) return;
+    if (skipNextAutosaveRef.current === draft) {
+      skipNextAutosaveRef.current = null;
+      return;
+    }
+    if (shouldSkipPersist(draft)) return;
     const persist = () => {
       try {
-        const value = draft;
-        writeDraft(localStorage, { ...value, title: documentTitle(value.source), updated: Date.now() });
-        setDrafts(listDrafts(localStorage));
-        setStatus('草稿已保存在此浏览器');
+        const value = { ...draft, title: documentTitle(draft.source), updated: Date.now() };
+        writeDraft(localStorage, value);
+        setAllDrafts(readAllDrafts(localStorage));
+        const syncStatus = getDraftSyncStatus(value);
+        setStatus(
+          syncStatus === 'synced'
+            ? '已发布 · 已同步'
+            : syncStatus === 'modified'
+              ? '有未同步修改 · 已保存本地'
+              : syncStatus === 'repo-draft'
+                ? '仓库草稿 · 已保存本地'
+                : '草稿已保存在此浏览器',
+        );
       } catch {
         setError('浏览器存储已满或不可用。当前文章仍在编辑器中，请复制或下载。');
       }
@@ -366,8 +492,11 @@ export default function Editor({
   };
 
   const flushDraft = () => {
+    if (shouldSkipPersist(current.current)) return true;
     try {
-      writeDraft(localStorage, { ...current.current, title: documentTitle(current.current.source), updated: Date.now() });
+      const value = { ...current.current, title: documentTitle(current.current.source), updated: Date.now() };
+      writeDraft(localStorage, value);
+      setAllDrafts(readAllDrafts(localStorage));
       return true;
     } catch {
       setError('无法保存当前草稿，请先复制或下载再切换文章。');
@@ -383,14 +512,17 @@ export default function Editor({
   const activate = (value: EditorDraft) => {
     if (value.id === current.current.id) {
       closePanel();
-      return;
+      return true;
     }
-    if (!flushDraft()) return;
+    if (!flushDraft()) return false;
     editor.current?.saveHistory();
     detachCMS();
+    current.current = value;
+    skipNextAutosaveRef.current = value;
     setDraft(value);
     setError('');
     closePanel(false);
+    return true;
   };
   const activateLatest = useRef(activate);
   activateLatest.current = activate;
@@ -399,8 +531,17 @@ export default function Editor({
     setImporting(true);
     setStatus('正在从博客导入原文…');
     try {
-      const source = await fetchMarkdownSource(path);
-      const imported = createDraft(source, importFilename(path), path);
+      const rawSource = await fetchMarkdownSource(path);
+      const source = normalizeMixedLineEndings(rawSource);
+      const matchedPost = publishedPostsRef.current.find((post) => post.sourcePath === path);
+      const repoPath = matchedPost?.repoPath ?? postPathMap[path];
+      const parsedDate = matchedPost?.date ? Date.parse(matchedPost.date) : NaN;
+      const imported: EditorDraft = {
+        ...createDraft(source, importFilename(path), path),
+        ...(repoPath ? { repoPath } : {}),
+        publishedSource: source,
+        ...(Number.isNaN(parsedDate) ? {} : { publishedAt: parsedDate }),
+      };
       if (current.current === starterDraft.current) {
         // A first visit's blank starter was never edited; replace it rather than leave an empty draft behind.
         try {
@@ -409,9 +550,19 @@ export default function Editor({
           // The starter may never have been stored.
         }
         current.current = imported;
+        skipNextAutosaveRef.current = imported;
         setDraft(imported);
-      } else activateLatest.current(imported);
-      setStatus('已导入博客原文，修改只保存在此浏览器');
+      } else if (!activateLatest.current(imported)) {
+        return;
+      }
+      skipNextAutosaveRef.current = imported;
+      try {
+        writeDraft(localStorage, imported);
+        setAllDrafts(readAllDrafts(localStorage));
+      } catch {
+        setError('浏览器存储不可用，修改仅保留在当前页面。');
+      }
+      setStatus('已发布 · 已同步');
     } catch (failure) {
       setStatus('');
       setImportFailure({ path, message: failure instanceof Error ? failure.message : '原文导入失败，请重试。' });
@@ -419,14 +570,52 @@ export default function Editor({
       setImporting(false);
     }
   };
-  const continueImported = (summary: DraftSummary) => {
-    const value = readDraft(localStorage, summary.id);
-    if (!value) {
-      setError('之前导入的草稿不存在或已损坏，可以重新导入。');
-      return;
-    }
+  const continueImported = (summary: EditorDraft) => {
+    const value = readDraft(localStorage, summary.id) ?? summary;
     activate(value);
     setStatus('已打开之前导入的草稿');
+  };
+  const openPublishedRecord = (record: PublishedRecordItem) => {
+    if (record.localDraftId) {
+      let local: EditorDraft | null = null;
+      try {
+        local = record.localDraftId === current.current.id ? current.current : readDraft(localStorage, record.localDraftId);
+      } catch {
+        local = null;
+      }
+      if (local) {
+        activate(local);
+        const localStatus = getDraftSyncStatus(local);
+        setStatus(
+          localStatus === 'synced' ? '已发布 · 已同步' : localStatus === 'modified' ? '已打开待同步修改' : '已打开本地文档',
+        );
+        return;
+      }
+    }
+    if (record.sourcePath) {
+      closePanel(false);
+      void importFromBlog.current(record.sourcePath);
+    } else {
+      setError('该文章暂未完成构建，请稍后再试。');
+    }
+  };
+  const cleanSyncedCache = () => {
+    const ids = docRecords.syncedLocalIds;
+    if (!ids.length) return;
+    try {
+      for (const id of ids) {
+        removeDraft(localStorage, id);
+        try {
+          clearEditorHistory(sessionStorage, id);
+        } catch {
+          // Browser restrictions can block access to optional history storage.
+        }
+      }
+      setAllDrafts(readAllDrafts(localStorage));
+      setStatus(`已清理 ${ids.length} 份已同步缓存`);
+    } catch {
+      setError('无法清理已同步缓存');
+    }
   };
   const insert = (source: string) => {
     closePanel(false);
@@ -512,8 +701,19 @@ export default function Editor({
       <span>{label}</span>
     </button>
   );
-  const existingRepoPath = publishedRepoPaths[draft.id] ?? (draft.importedFrom ? postPathMap[draft.importedFrom] : undefined);
+  const existingRepoPath =
+    draft.repoPath || publishedRepoPaths[draft.id] || (draft.importedFrom ? postPathMap[draft.importedFrom] : undefined);
   const isUpdateTarget = Boolean(existingRepoPath);
+  const activeSyncStatus = getDraftSyncStatus(draft);
+  const defaultMetaText = cms
+    ? cms.postId
+    : activeSyncStatus === 'synced'
+      ? '已发布 · 已同步'
+      : activeSyncStatus === 'modified'
+        ? '有未同步修改 · 自动保存在此浏览器'
+        : activeSyncStatus === 'repo-draft'
+          ? '仓库草稿 · 自动保存在此浏览器'
+          : '草稿自动保存在此浏览器';
   const stagedImages = useMemo(() => {
     void imageRev;
     return getStagedImageMap();
@@ -556,7 +756,7 @@ export default function Editor({
           <strong title={articleTitle}>{articleTitle}</strong>
           <span className="editor-document-meta" title={cms?.postId}>
             {cms && <span className="editor-cms-badge">CMS</span>}
-            <output>{status || (cms ? cms.postId : '草稿自动保存在此浏览器')}</output>
+            <output>{status || defaultMetaText}</output>
           </span>
         </div>
         <div className="editor-header-actions">
@@ -591,7 +791,17 @@ export default function Editor({
       </header>
       <div className="editor-toolbar">
         <div className="editor-tools">
-          {action('draft', '草稿', (event) => openPanel('drafts', event.currentTarget))}
+          <button
+            type="button"
+            className="editor-button"
+            onClick={(event) => openPanel('drafts', event.currentTarget)}
+            title="文档"
+            aria-label={docRecords.draftBox.length > 0 ? `文档（${docRecords.draftBox.length} 篇草稿）` : '文档'}
+          >
+            <EditorIcon name="draft" />
+            <span>文档</span>
+            {docRecords.draftBox.length > 0 && <em className="editor-doc-badge">{docRecords.draftBox.length}</em>}
+          </button>
           {iconAction('new', '新建', () => activate(createDraft()))}
           {iconAction('import', '导入', () => importInput.current?.click())}
           <span className="editor-divider" />
@@ -823,7 +1033,7 @@ export default function Editor({
             shownPanel === 'syntax'
               ? '语法手册'
               : shownPanel === 'drafts'
-                ? '浏览器草稿'
+                ? '文档管理'
                 : shownPanel === 'copy'
                   ? '复制 Markdown'
                   : shownPanel === 'service'
@@ -864,7 +1074,7 @@ export default function Editor({
                   <div className="editor-panel-header">
                     <h2>
                       {shownPanel === 'drafts'
-                        ? '你的草稿'
+                        ? '文档'
                         : shownPanel === 'copy'
                           ? '复制 Markdown'
                           : shownPanel === 'service'
@@ -881,59 +1091,125 @@ export default function Editor({
                   </div>
                   {shownPanel === 'drafts' ? (
                     <div className="editor-panel-content">
-                      <p className="editor-muted">草稿只保存在当前浏览器，下载 Markdown 即可带走完整原文。</p>
                       <div className="editor-draft-actions">
                         {action('new', '新建文章', () => activate(createDraft()), 'editor-soft')}
                         {action('sample', '载入 Shoka 示例', () => {
                           void loadExample();
                         })}
+                        {docRecords.syncedLocalIds.length > 0 && (
+                          <button type="button" className="editor-button" onClick={cleanSyncedCache}>
+                            <span>清理已同步缓存</span>
+                          </button>
+                        )}
                       </div>
-                      {drafts.map((entry) => (
-                        <div key={entry.id} className="editor-draft-row" data-current={entry.id === draft.id}>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const value = readDraft(localStorage, entry.id);
-                              if (value) activate(value);
-                              else setError('草稿不存在或已损坏，请检查本地备份。');
-                            }}
-                          >
-                            <strong>{entry.title}</strong>
-                            <small>
-                              {entry.id === draft.id && <span className="editor-draft-current">正在编辑</span>}
-                              {entry.importedFrom && <span title={entry.importedFrom}>博客原文副本</span>}
-                              {formatDraftTime(entry.updated)}
-                            </small>
-                          </button>
-                          <button
-                            type="button"
-                            className="editor-icon-button editor-danger"
-                            title="删除草稿"
-                            aria-label={`删除草稿 ${entry.title}`}
-                            onClick={() => {
-                              if (!window.confirm(`删除「${entry.title}」的浏览器草稿？`)) return;
-                              try {
-                                removeDraft(localStorage, entry.id);
-                                try {
-                                  clearEditorHistory(sessionStorage, entry.id);
-                                } catch {
-                                  // Browser restrictions can block access to optional history storage.
-                                }
-                                setDrafts(listDrafts(localStorage));
-                                if (entry.id === draft.id) {
-                                  detachCMS();
-                                  setError('');
-                                  setDraft(createDraft());
-                                }
-                              } catch {
-                                setError('无法删除草稿');
-                              }
-                            }}
-                          >
-                            <EditorIcon name="delete" />
-                          </button>
+                      <section className="editor-doc-section" aria-label="草稿箱">
+                        <div className="editor-doc-section-head">
+                          <h3>草稿箱</h3>
+                          <span className="editor-doc-badge">{docRecords.draftBox.length}</span>
                         </div>
-                      ))}
+                        {docRecords.draftBox.length === 0 ? (
+                          <p className="editor-doc-empty">暂无未发布草稿</p>
+                        ) : (
+                          docRecords.draftBox.map((entry) => (
+                            <div key={entry.id} className="editor-draft-row" data-current={entry.id === draft.id}>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const value =
+                                    entry.id === current.current.id ? current.current : readDraft(localStorage, entry.id);
+                                  if (value) activate(value);
+                                  else setError('草稿不存在或已损坏，请检查本地备份。');
+                                }}
+                              >
+                                <strong>{entry.title}</strong>
+                                <small>
+                                  {entry.id === draft.id && <span className="editor-doc-pill is-current">正在编辑</span>}
+                                  <span
+                                    className={`editor-doc-pill ${
+                                      entry.status === 'modified'
+                                        ? 'is-modified'
+                                        : entry.status === 'repo-draft'
+                                          ? 'is-repo-draft'
+                                          : ''
+                                    }`}
+                                  >
+                                    {entry.status === 'modified'
+                                      ? '待同步修改'
+                                      : entry.status === 'repo-draft'
+                                        ? '仓库草稿'
+                                        : '未发布'}
+                                  </span>
+                                  {formatDraftTime(entry.updated)}
+                                </small>
+                              </button>
+                              <button
+                                type="button"
+                                className="editor-icon-button editor-danger"
+                                title="删除草稿"
+                                aria-label={`删除草稿 ${entry.title}`}
+                                onClick={() => {
+                                  if (!window.confirm(`删除「${entry.title}」的本地草稿？`)) return;
+                                  try {
+                                    removeDraft(localStorage, entry.id);
+                                    try {
+                                      clearEditorHistory(sessionStorage, entry.id);
+                                    } catch {
+                                      // Browser restrictions can block access to optional history storage.
+                                    }
+                                    setAllDrafts(readAllDrafts(localStorage));
+                                    if (entry.id === draft.id) {
+                                      detachCMS();
+                                      setError('');
+                                      const fresh = createDraft();
+                                      current.current = fresh;
+                                      skipNextAutosaveRef.current = fresh;
+                                      setDraft(fresh);
+                                    }
+                                  } catch {
+                                    setError('无法删除草稿');
+                                  }
+                                }}
+                              >
+                                <EditorIcon name="delete" />
+                              </button>
+                            </div>
+                          ))
+                        )}
+                      </section>
+                      <section className="editor-doc-section" aria-label="已发布文章">
+                        <div className="editor-doc-section-head">
+                          <h3>已发布文章</h3>
+                          <span className="editor-doc-badge">{docRecords.publishedList.length}</span>
+                        </div>
+                        {docRecords.publishedList.length === 0 ? (
+                          <p className="editor-doc-empty">暂无已发布文章</p>
+                        ) : (
+                          docRecords.publishedList.map((entry) => {
+                            const isCurrent = Boolean(entry.localDraftId && entry.localDraftId === draft.id);
+                            return (
+                              <div key={entry.repoPath} className="editor-draft-row" data-current={isCurrent}>
+                                <button type="button" onClick={() => openPublishedRecord(entry)}>
+                                  <strong>{entry.title}</strong>
+                                  <small>
+                                    {isCurrent ? (
+                                      <span className="editor-doc-pill is-current">正在编辑</span>
+                                    ) : entry.status === 'just-published' ? (
+                                      <span className="editor-doc-pill is-synced">刚发布</span>
+                                    ) : entry.status === 'modified' ? (
+                                      <span className="editor-doc-pill is-modified">待同步修改</span>
+                                    ) : (
+                                      <span className="editor-doc-pill is-synced">已同步</span>
+                                    )}
+                                    {entry.status === 'just-published'
+                                      ? formatDraftTime(entry.updated)
+                                      : formatPublishedDate(entry.updated)}
+                                  </small>
+                                </button>
+                              </div>
+                            );
+                          })
+                        )}
+                      </section>
                     </div>
                   ) : shownPanel === 'copy' ? (
                     <div className="editor-panel-content">
@@ -960,7 +1236,7 @@ export default function Editor({
                   ) : shownPanel === 'import' && importOffer ? (
                     <div className="editor-panel-content">
                       <p className="editor-muted">
-                        这篇文章之前导入过，浏览器里还有那份草稿。重新导入会另存一份博客当前的原文，旧草稿仍保留在「草稿」里。
+                        这篇文章之前导入过，浏览器里还有那份草稿。重新导入会另存一份博客当前的原文，旧草稿仍保留在「文档」里。
                       </p>
                       <div className="editor-draft-row editor-import-draft" title={importOffer.path}>
                         <strong>{importOffer.draft.title}</strong>
@@ -986,11 +1262,32 @@ export default function Editor({
                       isUpdate={isUpdateTarget}
                       existingRepoPath={existingRepoPath}
                       categoryMap={categoryMap}
-                      onPublished={(result) => {
-                        setPublishedRepoPaths((prev) => ({ ...prev, [draft.id]: result.repoPath }));
-                        setDraft((prev) => ({ ...prev, source: result.updatedSource }));
+                      onPublished={(result, { publishAsDraft }) => {
+                        const now = Date.now();
+                        const sha = result.commitSha.slice(0, 7);
+                        const nextDraft: EditorDraft = {
+                          ...current.current,
+                          title: documentTitle(result.updatedSource),
+                          source: result.updatedSource,
+                          repoPath: result.repoPath,
+                          publishedSource: result.updatedSource,
+                          publishedAt: now,
+                          publishedAsDraft: publishAsDraft,
+                          commitSha: result.commitSha,
+                          updated: now,
+                        };
+                        current.current = nextDraft;
+                        skipNextAutosaveRef.current = nextDraft;
+                        setDraft(nextDraft);
+                        setPublishedRepoPaths((prev) => ({ ...prev, [nextDraft.id]: result.repoPath }));
+                        try {
+                          writeDraft(localStorage, nextDraft);
+                          setAllDrafts(readAllDrafts(localStorage));
+                        } catch {
+                          setError('已推送至 GitHub，但本地浏览器缓存更新失败。');
+                        }
                         setImageRev((v) => v + 1);
-                        setStatus(`已推送至 GitHub (${result.commitSha.slice(0, 7)})`);
+                        setStatus(publishAsDraft ? `仓库草稿已推送 (${sha})` : `已发布 · 已同步 (${sha})`);
                       }}
                     />
                   ) : (

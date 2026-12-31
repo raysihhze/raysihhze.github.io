@@ -3,6 +3,7 @@ import { markdown } from '@codemirror/lang-markdown';
 import { Compartment, EditorSelection, EditorState, type EditorStateConfig, Prec } from '@codemirror/state';
 import { oneDark } from '@codemirror/theme-one-dark';
 import { EditorView, keymap, placeholder } from '@codemirror/view';
+import { isMotionDisabled } from '@lib/motion-level';
 import { basicSetup } from 'codemirror';
 import { type Ref, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { parseEditorDocument } from '../document';
@@ -11,7 +12,13 @@ import { type EditorFormat, formatEditorSelection } from '../formatting';
 import { obsidianLivePreview, refreshLivePreviewEffect } from '../live-preview';
 import { computeBodyLineContext, type PreviewSyncTarget } from '../preview-sync';
 import { computeSlashInsertion, detectSlashQuery, filterSlashCommands, type SlashCommandItem } from '../slash-commands';
-import { insertEditorTemplate, isPureCrlf, normalizeMixedLineEndings, updateEditorSource } from '../source-edit';
+import {
+  insertEditorTemplate,
+  isPureCrlf,
+  normalizeInsertedLineBreaks,
+  normalizeMixedLineEndings,
+  updateEditorSource,
+} from '../source-edit';
 import SlashCommandMenu, { type SlashMenuPosition } from './SlashCommandMenu';
 
 interface SlashMenuState {
@@ -115,6 +122,69 @@ export default function CodeEditor({
     if (!container.current) return;
     container.current.dataset.draftId = draftId;
     let lastEditAt = 0;
+    let pointerDown = false;
+    let isComposing = false;
+    let caretAnimTimer: number | null = null;
+    let typewriterRaf: number | null = null;
+    let typewriterTarget = 0;
+    let editorViewInstance: EditorView | null = null;
+    const cancelTypewriter = () => {
+      if (typewriterRaf !== null) {
+        cancelAnimationFrame(typewriterRaf);
+        typewriterRaf = null;
+      }
+    };
+    const suppressCaretAnim = (ms?: number) => {
+      const dom = editorViewInstance?.dom;
+      if (!dom) return;
+      dom.classList.add('cm-no-caret-anim');
+      if (caretAnimTimer !== null) {
+        window.clearTimeout(caretAnimTimer);
+        caretAnimTimer = null;
+      }
+      if (ms !== undefined) {
+        caretAnimTimer = window.setTimeout(() => {
+          caretAnimTimer = null;
+          if (!pointerDown && !isComposing) editorViewInstance?.dom.classList.remove('cm-no-caret-anim');
+        }, ms);
+      }
+    };
+    const scheduleTypewriterScroll = (editorView: EditorView) => {
+      const scroller = editorView.scrollDOM;
+      if (scroller.scrollHeight <= scroller.clientHeight + 24) return;
+      const head = editorView.state.selection.main.head;
+      const line = editorView.state.doc.lineAt(head);
+      const ctx = computeBodyLineContext(editorView.state.doc.toString(), line.number, editorView.state.doc.lines);
+      if (ctx.inFrontmatter) return;
+      const coords = editorView.coordsAtPos(head);
+      if (!coords) return;
+      const scrollerRect = scroller.getBoundingClientRect();
+      const height = Math.max(1, scrollerRect.height);
+      const rel = (coords.top - scrollerRect.top) / height;
+      if (rel >= 0.28 && rel <= 0.62) return;
+      const maxScroll = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+      const target = Math.max(0, Math.min(maxScroll, scroller.scrollTop + (coords.top - scrollerRect.top) - height * 0.46));
+      if (Math.abs(target - scroller.scrollTop) < 0.75) return;
+      typewriterTarget = target;
+      if (typewriterRaf !== null) return;
+      const step = () => {
+        const current = scroller.scrollTop;
+        const delta = typewriterTarget - current;
+        if (Math.abs(delta) < 0.75) {
+          scroller.scrollTop = typewriterTarget;
+          typewriterRaf = null;
+          return;
+        }
+        const next = current + delta * 0.22;
+        scroller.scrollTop = next;
+        if (Math.abs(scroller.scrollTop - current) < 0.1) {
+          typewriterRaf = null;
+          return;
+        }
+        typewriterRaf = requestAnimationFrame(step);
+      };
+      typewriterRaf = requestAnimationFrame(step);
+    };
     const setSlashMenuState = (next: SlashMenuState | null) => {
       slashMenuRef.current = next;
       setSlashMenu(next);
@@ -206,6 +276,7 @@ export default function CodeEditor({
       },
       extensions: [
         ...(pureCrlf ? [EditorState.lineSeparator.of('\r\n')] : []),
+        normalizeInsertedLineBreaks(),
         EditorView.clipboardInputFilter.of((text, state) => text.replace(/\r\n?|\n/g, state.lineBreak)),
         Prec.highest(
           keymap.of([
@@ -283,7 +354,12 @@ export default function CodeEditor({
           }
           if (update.selectionSet || update.docChanged) {
             reportSelection(update.state);
-            if (update.docChanged || update.view.hasFocus) emitCursorSync(update.view);
+            if (update.docChanged || update.view.hasFocus) {
+              emitCursorSync(update.view);
+              if (!pointerDown && !isComposing && !isMotionDisabled()) {
+                scheduleTypewriterScroll(update.view);
+              }
+            }
           }
           if (update.docChanged || update.selectionSet || update.focusChanged) syncSlashMenu(update.view);
         }),
@@ -315,6 +391,7 @@ export default function CodeEditor({
       // Storage access can be unavailable; the source editor still works.
     }
     const editor = new EditorView({ parent: container.current, state: state ?? EditorState.create(config) });
+    editorViewInstance = editor;
     if (normalizedInitial !== rawInitial) change.current(normalizedInitial);
     const saveHistory = () => {
       try {
@@ -325,6 +402,7 @@ export default function CodeEditor({
     };
     let scrollSyncRaf: number | null = null;
     const handleScroll = () => {
+      suppressCaretAnim(120);
       closeSlashMenu();
       if (!syncTargetRef.current || scrollSyncRaf !== null) return;
       if (performance.now() - lastEditAt < 250) return;
@@ -350,8 +428,33 @@ export default function CodeEditor({
         });
       });
     };
+    const handlePointerDown = () => {
+      pointerDown = true;
+      cancelTypewriter();
+      suppressCaretAnim();
+    };
+    const handlePointerUp = () => {
+      if (!pointerDown) return;
+      pointerDown = false;
+      if (!isComposing && caretAnimTimer === null) editor.dom.classList.remove('cm-no-caret-anim');
+    };
+    const handleCompositionStart = () => {
+      isComposing = true;
+      suppressCaretAnim();
+    };
+    const handleCompositionEnd = () => {
+      isComposing = false;
+      if (!pointerDown && caretAnimTimer === null) editor.dom.classList.remove('cm-no-caret-anim');
+    };
     window.addEventListener('pagehide', saveHistory);
+    window.addEventListener('pointerup', handlePointerUp);
+    window.addEventListener('pointercancel', handlePointerUp);
     editor.scrollDOM.addEventListener('scroll', handleScroll, { passive: true });
+    editor.scrollDOM.addEventListener('pointerdown', handlePointerDown, { passive: true });
+    editor.scrollDOM.addEventListener('wheel', cancelTypewriter, { passive: true });
+    editor.scrollDOM.addEventListener('touchstart', cancelTypewriter, { passive: true });
+    editor.contentDOM.addEventListener('compositionstart', handleCompositionStart);
+    editor.contentDOM.addEventListener('compositionend', handleCompositionEnd);
     persistHistory.current = saveHistory;
     view.current = editor;
     reportSelection(editor.state);
@@ -359,10 +462,20 @@ export default function CodeEditor({
     observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
     return () => {
       window.removeEventListener('pagehide', saveHistory);
+      window.removeEventListener('pointerup', handlePointerUp);
+      window.removeEventListener('pointercancel', handlePointerUp);
       editor.scrollDOM.removeEventListener('scroll', handleScroll);
+      editor.scrollDOM.removeEventListener('pointerdown', handlePointerDown);
+      editor.scrollDOM.removeEventListener('wheel', cancelTypewriter);
+      editor.scrollDOM.removeEventListener('touchstart', cancelTypewriter);
+      editor.contentDOM.removeEventListener('compositionstart', handleCompositionStart);
+      editor.contentDOM.removeEventListener('compositionend', handleCompositionEnd);
+      if (caretAnimTimer !== null) window.clearTimeout(caretAnimTimer);
+      cancelTypewriter();
       if (scrollSyncRaf !== null) cancelAnimationFrame(scrollSyncRaf);
       observer.disconnect();
       setSlashMenuState(null);
+      editorViewInstance = null;
       editor.destroy();
       view.current = null;
       persistHistory.current = () => {};

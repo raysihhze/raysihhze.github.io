@@ -1,8 +1,46 @@
 import { isolateHistory } from '@codemirror/commands';
-import { EditorSelection, type StateCommand } from '@codemirror/state';
+import { EditorSelection, EditorState, type Extension, type StateCommand, Text } from '@codemirror/state';
 import { parseEditorDocument } from './document';
 
 type Target = Parameters<StateCommand>[0];
+
+/**
+ * Guard against stray `\n` or `\r` characters landing inside a CodeMirror line
+ * (for example when browser input/IME inserts `\n` into a pure-CRLF document).
+ */
+export function normalizeInsertedLineBreaks(): Extension {
+  return EditorState.transactionFilter.of((tr) => {
+    if (!tr.docChanged) return tr;
+    let needsFix = false;
+    tr.changes.iterChanges((_fromA, _toA, _fromB, _toB, inserted) => {
+      if (needsFix) return;
+      for (let i = 1; i <= inserted.lines; i++) {
+        const lineText = inserted.line(i).text;
+        if (lineText.includes('\n') || lineText.includes('\r')) {
+          needsFix = true;
+          return;
+        }
+      }
+    });
+    if (!needsFix) return tr;
+    const specs: Array<{ from: number; to: number; insert: Text }> = [];
+    tr.changes.iterChanges((fromA, toA, _fromB, _toB, inserted) => {
+      const raw = inserted.toJSON().join('\n');
+      specs.push({ from: fromA, to: toA, insert: Text.of(raw.split(/\r\n?|\n/)) });
+    });
+    const changes = tr.startState.changes(specs);
+    const selection = tr.selection
+      ? EditorSelection.create(
+          tr.selection.ranges.map((r) => {
+            const clamp = (pos: number) => Math.max(0, Math.min(changes.newLength, pos));
+            return EditorSelection.range(clamp(r.anchor), clamp(r.head));
+          }),
+          tr.selection.mainIndex,
+        )
+      : undefined;
+    return { changes, selection, scrollIntoView: tr.scrollIntoView, effects: tr.effects };
+  });
+}
 
 /** Return true only when the source contains CRLF and no standalone LF or CR. */
 export function isPureCrlf(source: string): boolean {

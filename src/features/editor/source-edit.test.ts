@@ -6,7 +6,13 @@ import { EditorSelection, EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { updateEditorProperty } from './document';
 import { formatEditorSelection } from './formatting';
-import { insertEditorTemplate, isPureCrlf, normalizeMixedLineEndings, updateEditorSource } from './source-edit';
+import {
+  insertEditorTemplate,
+  isPureCrlf,
+  normalizeInsertedLineBreaks,
+  normalizeMixedLineEndings,
+  updateEditorSource,
+} from './source-edit';
 
 function target(source: string, ranges: ReturnType<typeof EditorSelection.range>[], mainIndex = 0) {
   let state = EditorState.create({
@@ -141,4 +147,20 @@ test('clipboardInputFilter normalizes pasted line endings for both LF and pure C
 
   assert.equal(applyFilters(lfState, 'x\r\ny\rz\nw'), 'x\ny\nz\nw');
   assert.equal(applyFilters(crlfState, 'x\ny\rz\r\nw'), 'x\r\ny\r\nz\r\nw');
+});
+
+test('normalizeInsertedLineBreaks splits bare LF inserted into a pure-CRLF state without emitting literal NL', () => {
+  const crlfState = EditorState.create({
+    doc: 'line1\r\nline2',
+    extensions: [EditorState.lineSeparator.of('\r\n'), normalizeInsertedLineBreaks()],
+  });
+  const next = crlfState.update({
+    changes: { from: crlfState.doc.length, insert: crlfState.toText('\n测试平滑打字\n') },
+  }).state;
+  assert.equal(next.doc.lines, 4);
+  for (let i = 1; i <= next.doc.lines; i++) {
+    const line = next.doc.line(i).text;
+    assert.ok(!line.includes('\n') && !line.includes('\r'), `line ${i} must not contain raw newline`);
+  }
+  assert.equal(next.sliceDoc(), 'line1\r\nline2\r\n测试平滑打字\r\n');
 });
