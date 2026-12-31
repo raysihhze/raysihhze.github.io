@@ -41,6 +41,7 @@ import { remarkIns, remarkMark } from './src/lib/markdown/remark-shoka-effects.t
 import { remarkShokaPreprocess } from './src/lib/markdown/remark-shoka-preprocess.ts';
 import { remarkShokaRuby } from './src/lib/markdown/remark-shoka-ruby.ts';
 import { remarkShokaSpoiler } from './src/lib/markdown/remark-shoka-spoiler.ts';
+import { remarkSoftBreaks } from './src/lib/markdown/remark-soft-breaks.ts';
 import { collapsibleCodeTransformer } from './src/lib/markdown/shiki-collapsible-transformer.ts';
 import { shokaMetaTransformer } from './src/lib/markdown/shiki-meta-transformer.ts';
 import { SHIKI_THEMES } from './src/lib/markdown/shiki-themes.ts';
@@ -221,6 +222,8 @@ if (contentConfig.enableShokaEffects) {
 if (contentConfig.enableEncryptedBlock) {
   remarkPlugins.push(remarkDirective, remarkLiteralDirectives, remarkEncryptedDirective);
 }
+// Obsidian-style single-Enter line breaks inside paragraphs (no trailing `\` required)
+remarkPlugins.push(remarkSoftBreaks);
 // Link embed is always on (existing feature)
 remarkPlugins.push([
   remarkLinkEmbed,

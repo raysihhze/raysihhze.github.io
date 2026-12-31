@@ -51,6 +51,7 @@ import { syntaxEntries } from './syntax';
 
 type Panel = 'drafts' | 'syntax' | 'properties' | 'copy' | 'service' | 'import' | 'publish' | null;
 const SYNC_SCROLL_STORAGE_KEY = 'koharu-editor:sync-scroll:v1';
+const PREVIEW_PARTICLES_STORAGE_KEY = 'koharu-editor:preview-particles:v1';
 interface Props {
   ogEndpoint?: string;
   colophon?: EditorColophonGroup[];
@@ -121,6 +122,7 @@ export default function Editor({
   const [previewMounted, setPreviewMounted] = useState(false);
   const [mode, setMode] = useState<'body' | 'article'>('body');
   const [syncScroll, setSyncScroll] = useState(true);
+  const [previewParticles, setPreviewParticles] = useState(true);
   const [focus, setFocus] = useState(false);
   const [isDark, setIsDark] = useState(false);
   const [split, setSplit] = useState(50);
@@ -238,6 +240,7 @@ export default function Editor({
     try {
       setPreviewEndpoint(readOGEndpoint(localStorage, location.href) ?? ogEndpoint);
       if (localStorage.getItem(SYNC_SCROLL_STORAGE_KEY) === 'false') setSyncScroll(false);
+      if (localStorage.getItem(PREVIEW_PARTICLES_STORAGE_KEY) === 'false') setPreviewParticles(false);
       const stored = readAllDrafts(localStorage);
       const previous = activeDraft(localStorage);
       const reconciled = reconcileDrafts(stored, publishedPostsRef.current, previous?.id);
@@ -731,6 +734,18 @@ export default function Editor({
     });
   };
 
+  const togglePreviewParticles = () => {
+    setPreviewParticles((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(PREVIEW_PARTICLES_STORAGE_KEY, String(next));
+      } catch {
+        // Ignore storage errors in restricted contexts.
+      }
+      return next;
+    });
+  };
+
   const handleSyncTarget = (target: PreviewSyncTarget) => {
     if (syncScrollRef.current) previewFrameRef.current?.sync(target);
   };
@@ -955,6 +970,16 @@ export default function Editor({
               >
                 <EditorIcon name="sync" />
               </button>
+              <button
+                type="button"
+                className="editor-icon-button"
+                aria-label={previewParticles ? '关闭新增文字粒子聚合' : '开启新增文字粒子聚合'}
+                aria-pressed={previewParticles}
+                title={previewParticles ? '文字粒子聚合已开启（点击关闭）' : '文字粒子聚合已关闭（点击开启）'}
+                onClick={togglePreviewParticles}
+              >
+                <EditorIcon name="sparkles" />
+              </button>
             </div>
             <ViewSwitch
               label="预览范围"
@@ -972,6 +997,8 @@ export default function Editor({
               source={draft.source}
               mode={mode}
               syncEnabled={syncScroll}
+              particlesEnabled={previewParticles}
+              draftId={draft.id}
               ogEndpoint={previewEndpoint}
               stagedImages={stagedImages}
             />

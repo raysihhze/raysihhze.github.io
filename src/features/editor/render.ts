@@ -25,6 +25,7 @@ import { remarkIns, remarkMark } from '../../lib/markdown/remark-shoka-effects';
 import { remarkShokaPreprocess } from '../../lib/markdown/remark-shoka-preprocess';
 import { remarkShokaRuby } from '../../lib/markdown/remark-shoka-ruby';
 import { remarkShokaSpoiler } from '../../lib/markdown/remark-shoka-spoiler';
+import { remarkSoftBreaks } from '../../lib/markdown/remark-soft-breaks';
 import { collapsibleCodeTransformer } from '../../lib/markdown/shiki-collapsible-transformer';
 import { shokaMetaTransformer } from '../../lib/markdown/shiki-meta-transformer';
 import { SHIKI_THEMES } from '../../lib/markdown/shiki-themes';
@@ -295,6 +296,7 @@ export async function renderEditorMarkdown(source: string, options: EditorRender
     processor.use(remarkDirective).use(remarkLiteralDirectives).use(remarkEncryptedDirective);
   }
   const pipeline = processor
+    .use(remarkSoftBreaks)
     .use(remarkEditorLinks, options)
     .use(remarkCodeMeta)
     .use(remarkSourceLines)

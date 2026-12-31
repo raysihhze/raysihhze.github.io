@@ -10,6 +10,8 @@ interface Props {
   mode?: 'body' | 'article';
   example?: boolean;
   syncEnabled?: boolean;
+  particlesEnabled?: boolean;
+  draftId?: string;
   ogEndpoint?: string;
   stagedImages?: Record<string, string>;
   ref?: Ref<PreviewFrameHandle>;
@@ -20,6 +22,8 @@ export default function PreviewFrame({
   mode = 'body',
   example = false,
   syncEnabled = !example,
+  particlesEnabled = !example,
+  draftId = '',
   ogEndpoint,
   stagedImages,
   ref,
@@ -70,6 +74,8 @@ export default function PreviewFrame({
           source,
           mode,
           overscroll: !example,
+          particles: particlesEnabled && !example,
+          draftId,
           ogEndpoint,
           stagedImages,
           syncTarget: syncEnabledRef.current ? latestSync.current : null,
@@ -86,7 +92,7 @@ export default function PreviewFrame({
       window.clearTimeout(timer);
       observer.disconnect();
     };
-  }, [ready, source, mode, example, ogEndpoint, stagedImages]);
+  }, [ready, source, mode, example, particlesEnabled, draftId, ogEndpoint, stagedImages]);
 
   return (
     <div className={`editor-preview-frame ${example ? 'editor-example' : ''}`}>
