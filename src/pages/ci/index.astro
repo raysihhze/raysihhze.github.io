@@ -1,0 +1,23 @@
+---
+import HomeSider from '@components/layout/HomeSider.astro';
+import Cover from '@components/ui/cover/Cover.astro';
+import { Layout, TwoColumnLayout } from '@layouts/index';
+import { siteConfig } from '@lib/config/site';
+import CiSteward from '@/features/ci/components/CiSteward';
+import { defaultLocale } from '@/i18n';
+---
+
+<Layout
+  articleTools={false}
+  locale={defaultLocale}
+  title={`Ci | ${siteConfig.title}`}
+  description="站长本地 AI 工作台 Ci 的站点管家入口：文章问答、分类标签体检与元数据原子维护。"
+>
+  <TwoColumnLayout showPostFooter={false}>
+    <Cover compact slot="cover" title="Ci" />
+    <HomeSider slot="sider" />
+    <div class="index-surface shadow-box ci-steward-surface">
+      <CiSteward client:load />
+    </div>
+  </TwoColumnLayout>
+</Layout>

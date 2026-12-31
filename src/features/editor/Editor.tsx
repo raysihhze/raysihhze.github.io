@@ -2,9 +2,12 @@ import { useMediaQuery } from '@hooks/useMediaQuery';
 import { useRetainedValue } from '@hooks/useRetainedValue';
 import { isMotionDisabled } from '@lib/motion-level';
 import { type CSSProperties, type MouseEvent, useEffect, useMemo, useRef, useState } from 'react';
+import type { CiEvolveResult } from '@/features/ci';
+import { applyEvolveSelection, type EvolveApplySelection } from './ci-evolve';
 import { copyMarkdown } from './clipboard';
 import type { EditorColophonGroup } from './colophon';
 import ArticleProperties from './components/ArticleProperties';
+import CiEvolvePanel from './components/CiEvolvePanel';
 import CodeEditor, { type CodeEditorHandle } from './components/CodeEditor';
 import EditorIcon from './components/EditorIcon';
 import GitHubPublishPanel from './components/GitHubPublishPanel';
@@ -49,7 +52,7 @@ import { normalizeMixedLineEndings } from './source-edit';
 import { activeDraft, type EditorDraft, readAllDrafts, readDraft, removeDraft, writeDraft } from './storage';
 import { syntaxEntries } from './syntax';
 
-type Panel = 'drafts' | 'syntax' | 'properties' | 'copy' | 'service' | 'import' | 'publish' | null;
+type Panel = 'drafts' | 'syntax' | 'properties' | 'copy' | 'service' | 'import' | 'publish' | 'evolve' | null;
 const SYNC_SCROLL_STORAGE_KEY = 'koharu-editor:sync-scroll:v1';
 const PREVIEW_PARTICLES_STORAGE_KEY = 'koharu-editor:preview-particles:v1';
 interface Props {
@@ -637,15 +640,22 @@ export default function Editor({
     if (tab === 'edit') apply();
     else requestAnimationFrame(apply);
   };
-  const editSource = (edit: (source: string) => string) => {
+  const editSource = (edit: (source: string) => string): boolean => {
     try {
       const valueAfterEdit = { ...current.current, source: edit(current.current.source) };
       current.current = valueAfterEdit;
       setDraft(valueAfterEdit);
       setError('');
+      return true;
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : '无法更新文章属性');
+      return false;
     }
+  };
+  const applyEvolve = (result: CiEvolveResult, selection: EvolveApplySelection): boolean => {
+    const applied = editSource((source) => applyEvolveSelection(source, result, selection));
+    if (applied) setStatus('Ci · 编辑进化已写入当前草稿（按 Ctrl+Z 可撤回）');
+    return applied;
   };
   const setProperty = (key: string, value: unknown) => editSource((source) => updateEditorProperty(source, key, value));
   const setListProperty = (key: string, edit: ListEdit) => editSource((source) => updateEditorList(source, key, edit));
@@ -981,15 +991,28 @@ export default function Editor({
                 <EditorIcon name="sparkles" />
               </button>
             </div>
-            <ViewSwitch
-              label="预览范围"
-              value={mode}
-              onChange={setMode}
-              options={[
-                { value: 'body', label: '正文' },
-                { value: 'article', label: '完整文章' },
-              ]}
-            />
+            <div className="editor-preview-actions">
+              <button
+                type="button"
+                className="editor-ci-trigger"
+                aria-expanded={panel === 'evolve'}
+                title="Ci · 编辑进化"
+                aria-label="Ci · 编辑进化"
+                onClick={(event) => openPanel('evolve', event.currentTarget)}
+              >
+                <EditorIcon name="sparkles" />
+                <span>Ci · 编辑进化</span>
+              </button>
+              <ViewSwitch
+                label="预览范围"
+                value={mode}
+                onChange={setMode}
+                options={[
+                  { value: 'body', label: '正文' },
+                  { value: 'article', label: '完整文章' },
+                ]}
+              />
+            </div>
           </div>
           {previewMounted && (
             <PreviewFrame
@@ -1069,7 +1092,9 @@ export default function Editor({
                       ? '已有导入的草稿'
                       : shownPanel === 'publish'
                         ? '发布到 GitHub'
-                        : '文章属性'
+                        : shownPanel === 'evolve'
+                          ? 'Ci · 编辑进化'
+                          : '文章属性'
           }
           onKeyDown={(event) => {
             if (event.key === 'Escape') {
@@ -1110,7 +1135,9 @@ export default function Editor({
                               ? '已有导入的草稿'
                               : shownPanel === 'publish'
                                 ? '发布到 GitHub'
-                                : '文章属性'}
+                                : shownPanel === 'evolve'
+                                  ? 'Ci · 编辑进化'
+                                  : '文章属性'}
                     </h2>
                     <button type="button" className="editor-icon-button" aria-label="关闭面板" onClick={() => closePanel()}>
                       <EditorIcon name="close" />
@@ -1317,6 +1344,8 @@ export default function Editor({
                         setStatus(publishAsDraft ? `仓库草稿已推送 (${sha})` : `已发布 · 已同步 (${sha})`);
                       }}
                     />
+                  ) : shownPanel === 'evolve' ? (
+                    <CiEvolvePanel source={draft.source} onApply={applyEvolve} />
                   ) : (
                     <ArticleProperties
                       data={parsed.data}

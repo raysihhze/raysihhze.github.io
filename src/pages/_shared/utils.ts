@@ -78,6 +78,10 @@ const MIRROR_EXEMPT = new Set([
   '404',
   // Locale-agnostic RSS stylesheet asset.
   'rss/feed.xsl',
+  // Locale-agnostic Ci manifest emitted once at the site root.
+  'ci/manifest.json',
+  // Locale-agnostic Ci site steward page.
+  'ci/index',
   // The first editor release is one shared Chinese workbench, including its preview frame.
   'editor/index',
   'editor/preview',

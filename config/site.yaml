@@ -31,13 +31,9 @@ i18n:
 
 categoryMap:
   笔记: note
-  技术: tech
   工程: engineering
   工具: tools
   随笔: life
-  前端: front-end
-  后端: back-end
-  算法: algorithm
 
 featuredCategories:
   - link: note
@@ -224,6 +220,10 @@ navigation:
     path: /editor
     localeIndependent: true
     icon: ri:edit-box-line
+  - name: Ci
+    path: /ci
+    localeIndependent: true
+    icon: ri:sparkling-2-line
 
 comment:
   provider: none

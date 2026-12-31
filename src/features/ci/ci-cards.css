@@ -1,0 +1,416 @@
+/* Ci Steward Result Cards (audit, diff, Q&A answer, citations) */
+
+.ci-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  padding: 1.15rem 1.25rem;
+  border-radius: 0.875rem;
+  border: 1px solid transparent;
+  background:
+    linear-gradient(hsl(var(--card)), hsl(var(--card))) padding-box,
+    var(--prism-border-subtle) border-box;
+}
+
+.ci-error-card {
+  border-color: color-mix(in oklab, var(--color-red) 45%, transparent);
+  background: color-mix(in oklab, var(--color-red) 7%, hsl(var(--card)));
+  color: var(--color-red);
+  font-size: 0.875rem;
+}
+
+.ci-error-card p {
+  margin: 0;
+}
+
+.ci-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.38rem;
+  padding: 0.48rem 0.92rem;
+  border-radius: 0.6rem;
+  border: 1px solid hsl(var(--border));
+  background: hsl(var(--card));
+  color: hsl(var(--foreground));
+  font-size: 0.8125rem;
+  font-weight: 550;
+  cursor: pointer;
+  transition:
+    opacity 160ms var(--ease-out-quart),
+    background-color 160ms var(--ease-out-quart),
+    border-color 160ms var(--ease-out-quart),
+    transform 110ms var(--ease-out-quart);
+}
+
+.ci-btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.ci-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.ci-btn-primary {
+  border-color: transparent;
+  background: hsl(var(--foreground));
+  color: hsl(var(--background));
+}
+
+.ci-btn-primary:hover:not(:disabled) {
+  opacity: 0.88;
+}
+
+.ci-btn-subtle,
+.ci-btn-ghost {
+  padding: 0.36rem 0.72rem;
+  background: transparent;
+  color: hsl(var(--muted-foreground));
+}
+
+.ci-btn-subtle:hover:not(:disabled),
+.ci-btn-ghost:hover:not(:disabled) {
+  color: hsl(var(--foreground));
+  background: hsl(var(--muted) / 0.55);
+}
+
+.ci-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.ci-card-title-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  color: hsl(var(--foreground));
+}
+
+.ci-card-title-row h3 {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 650;
+}
+
+.ci-card-head-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.ci-pill-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  padding: 0.16rem 0.55rem;
+  border-radius: 9999px;
+  border: 1px solid hsl(var(--border));
+  background: hsl(var(--muted) / 0.5);
+  font-family: var(--font-maple);
+  font-size: 0.72rem;
+  color: hsl(var(--muted-foreground));
+}
+
+.ci-pill-meta.is-expired {
+  border-color: color-mix(in oklab, var(--color-red) 45%, transparent);
+  color: var(--color-red);
+}
+
+.ci-card-summary {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.65;
+  color: hsl(var(--foreground) / 0.9);
+}
+
+.ci-inline-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.ci-muted-label {
+  font-size: 0.75rem;
+  color: hsl(var(--muted-foreground));
+}
+
+.ci-badge-new-cat {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.14rem 0.5rem;
+  border-radius: 9999px;
+  border: 1px solid color-mix(in oklab, var(--color-orange) 45%, transparent);
+  background: color-mix(in oklab, var(--color-orange) 10%, transparent);
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--color-orange);
+}
+
+.ci-audit-list,
+.ci-change-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ci-audit-item,
+.ci-change-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.32rem;
+  padding: 0.75rem 0.85rem;
+  border-radius: 0.625rem;
+  border: 1px solid hsl(var(--border));
+  background: hsl(var(--muted) / 0.25);
+}
+
+.ci-audit-item-head,
+.ci-change-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.ci-audit-title,
+.ci-change-head strong {
+  font-size: 0.875rem;
+  color: hsl(var(--foreground));
+}
+
+.ci-sev-badge {
+  padding: 0.08rem 0.42rem;
+  border-radius: 0.3rem;
+  font-family: var(--font-maple);
+  font-size: 0.68rem;
+  font-weight: 600;
+}
+
+.ci-sev-high {
+  background: color-mix(in oklab, var(--color-red) 14%, transparent);
+  color: var(--color-red);
+}
+
+.ci-sev-medium {
+  background: color-mix(in oklab, var(--color-orange) 14%, transparent);
+  color: var(--color-orange);
+}
+
+.ci-sev-low {
+  background: hsl(var(--muted));
+  color: hsl(var(--muted-foreground));
+}
+
+.ci-repo-path {
+  font-family: var(--font-maple);
+  font-size: 0.72rem;
+  color: hsl(var(--muted-foreground));
+  overflow-wrap: anywhere;
+}
+
+.ci-audit-reason,
+.ci-audit-suggestion,
+.ci-change-reason,
+.ci-empty-note,
+.ci-status-note {
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.6;
+  color: hsl(var(--foreground) / 0.82);
+}
+
+.ci-audit-suggestion {
+  color: hsl(var(--muted-foreground));
+}
+
+.ci-diff-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin-top: 0.25rem;
+}
+
+.ci-diff-row {
+  display: grid;
+  grid-template-columns: 6.2rem minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: baseline;
+  gap: 0.45rem;
+  padding: 0.35rem 0.5rem;
+  border-radius: 0.4rem;
+  background: hsl(var(--card));
+  border: 1px solid hsl(var(--border) / 0.7);
+  font-family: var(--font-maple);
+  font-size: 0.74rem;
+}
+
+.ci-diff-field {
+  color: hsl(var(--muted-foreground));
+  font-weight: 600;
+}
+
+.ci-diff-old {
+  color: hsl(var(--muted-foreground));
+  text-decoration: line-through;
+  overflow-wrap: anywhere;
+}
+
+.ci-diff-arrow {
+  color: hsl(var(--muted-foreground));
+}
+
+.ci-diff-new {
+  color: hsl(var(--foreground));
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.ci-inline-error {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--color-red);
+}
+
+.ci-commit-result {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.75rem 0.9rem;
+  border-radius: 0.625rem;
+  border: 1px solid color-mix(in oklab, var(--color-green) 40%, transparent);
+  background: color-mix(in oklab, var(--color-green) 8%, transparent);
+  font-size: 0.84rem;
+  color: hsl(var(--foreground));
+}
+
+.ci-commit-result-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.38rem;
+  color: var(--color-green);
+}
+
+.ci-commit-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.85rem;
+}
+
+.ci-commit-links a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  color: hsl(var(--primary));
+  font-size: 0.8rem;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.ci-commit-links a:hover {
+  text-decoration: underline;
+}
+
+.ci-commit-warnings {
+  margin: 0;
+  padding-left: 1.1rem;
+  font-size: 0.78rem;
+  color: var(--color-orange);
+}
+
+.ci-answer-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  font-size: 0.9rem;
+  line-height: 1.72;
+  color: hsl(var(--foreground) / 0.92);
+}
+
+.ci-answer-heading,
+.ci-answer-para {
+  margin: 0;
+}
+
+.ci-answer-heading {
+  font-size: 0.95rem;
+  font-weight: 650;
+}
+
+.ci-answer-list {
+  margin: 0;
+  padding-left: 1.25rem;
+  list-style: disc;
+}
+
+.ci-answer-list.is-ordered {
+  list-style: decimal;
+}
+
+.ci-answer-pre {
+  margin: 0;
+  padding: 0.75rem 0.9rem;
+  overflow-x: auto;
+  border-radius: 0.5rem;
+  border: 1px solid hsl(var(--border));
+  background: hsl(var(--muted) / 0.55);
+  font-family: var(--font-maple);
+  font-size: 0.78rem;
+}
+
+.ci-inline-code {
+  padding: 0.1rem 0.35rem;
+  border-radius: 0.3rem;
+  background: hsl(var(--muted) / 0.75);
+  font-family: var(--font-maple);
+  font-size: 0.82em;
+}
+
+.ci-answer-link {
+  color: hsl(var(--primary));
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.ci-citations {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  padding-top: 0.35rem;
+  border-top: 1px solid hsl(var(--border) / 0.7);
+}
+
+.ci-citation-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.28rem 0.62rem;
+  border-radius: 9999px;
+  border: 1px solid hsl(var(--border));
+  background: hsl(var(--muted) / 0.45);
+  font-size: 0.76rem;
+  color: hsl(var(--foreground));
+  text-decoration: none;
+  transition:
+    border-color 160ms var(--ease-out-quart),
+    background-color 160ms var(--ease-out-quart);
+}
+
+.ci-citation-pill:hover {
+  border-color: hsl(var(--foreground) / 0.32);
+  background: hsl(var(--muted) / 0.85);
+}
+
+.ci-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  padding-top: 0.2rem;
+}
